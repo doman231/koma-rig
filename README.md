@@ -13,7 +13,7 @@
 [![Gemini](https://img.shields.io/badge/Model-Gemini_Nano_Banana_3-4285F4?logo=googlegemini&logoColor=white)](https://ai.google.dev/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22C55E.svg)](./LICENSE)
 
-**在线体验（Live Demo）**：[https://koma.vibeshell.ai](https://koma.vibeshell.ai) ｜ **实时演示视频（Demo Video）**：[观看「蔷薇哥特少女」大幅动作演示 (MP4)](./docs/koma-rig-promo.mp4)
+**在线体验（Live Demo）**：[https://koma.vibeshell.ai](https://koma.vibeshell.ai) ｜ **实时演示视频（Demo Video）**：[观看「蔷薇哥特少女」大幅动作演示 (MP4)](https://file.vibeshell.ai/f/permanent/2wgS0a7.mp4)
 
 <br />
 
@@ -59,7 +59,7 @@
 
 ## 界面预览 & 演示视频
 
-> **演示视频（1280×800 · 30fps · 14.4 秒）**：[点击观看「蔷薇哥特少女」大幅三轴运动、表情组合、跳跃与发丝物理演示](./docs/koma-rig-promo.mp4)
+> **演示视频（994×1080 · 30fps · 11.9 秒）**：[点击观看「蔷薇哥特少女」大幅三轴运动、表情组合、跳跃与发丝物理演示](https://file.vibeshell.ai/f/permanent/2wgS0a7.mp4)
 
 <table>
   <tr>
