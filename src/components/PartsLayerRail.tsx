@@ -203,10 +203,7 @@ export const PartsLayerRail: React.FC<PartsLayerRailProps> = ({
                 <button
                   key={rec.id}
                   type="button"
-                  onClick={() => {
-                    onSelectHistoryRecord(rec.id);
-                    setShowQuickSwitcher(false);
-                  }}
+                  onClick={() => onSelectHistoryRecord(rec.id)}
                   className={`w-full rounded-lg border p-1.5 flex items-center gap-2 text-left transition cursor-pointer ${
                     active
                       ? 'border-[#254EDB] bg-[#EEF2FD]'
@@ -254,10 +251,7 @@ export const PartsLayerRail: React.FC<PartsLayerRailProps> = ({
                 <button
                   key={preset.id}
                   type="button"
-                  onClick={() => {
-                    onSelectPreset(preset.id);
-                    setShowQuickSwitcher(false);
-                  }}
+                  onClick={() => onSelectPreset(preset.id)}
                   className={`w-full rounded-lg border p-1.5 flex items-center gap-2 text-left transition cursor-pointer ${
                     active
                       ? 'border-[#254EDB] bg-[#EEF2FD]'

@@ -132,6 +132,9 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (id === 'preset-cyber-silver-atelier') {
         return t(short ? 'preset.cyberShort' : 'preset.cyber');
       }
+      if (id === 'preset-rose-gothic-atelier') {
+        return t(short ? 'preset.roseShort' : 'preset.rose');
+      }
       return fallbackName;
     },
     [t]

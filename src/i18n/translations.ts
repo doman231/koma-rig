@@ -114,6 +114,8 @@ export const TRANSLATIONS = {
     'preset.gothicShort': '哥特双马尾少女',
     'preset.cyber': '赛博机能银发少女 (10层精细拆件)',
     'preset.cyberShort': '赛博机能银发少女',
+    'preset.rose': '蔷薇哥特少女 (12层精细拆件)',
+    'preset.roseShort': '蔷薇哥特少女',
 
     // Live2DStage
     'stage.webglErrorTitle': 'WebGL 渲染器初始化失败',
@@ -508,6 +510,8 @@ export const TRANSLATIONS = {
     'preset.gothicShort': 'Gothic Twin-Tail Girl',
     'preset.cyber': 'Cyber Silver-Haired Girl (10-Layer Rig)',
     'preset.cyberShort': 'Cyber Silver-Haired Girl',
+    'preset.rose': 'Rose Gothic Girl (12-Layer Rig)',
+    'preset.roseShort': 'Rose Gothic Girl',
 
     // Live2DStage
     'stage.webglErrorTitle': 'WebGL Renderer Initialization Failed',
@@ -902,6 +906,8 @@ export const TRANSLATIONS = {
     'preset.gothicShort': 'ゴシック・ツインテール少女',
     'preset.cyber': 'サイバー銀髪少女 (10層精密パーツ)',
     'preset.cyberShort': 'サイバー銀髪少女',
+    'preset.rose': '薔薇のゴシック少女 (12層精密パーツ)',
+    'preset.roseShort': '薔薇のゴシック少女',
 
     // Live2DStage
     'stage.webglErrorTitle': 'WebGLレンダラーの初期化に失敗しました',

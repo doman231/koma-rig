@@ -13,7 +13,7 @@
 [![Gemini](https://img.shields.io/badge/Model-Gemini_Nano_Banana_3-4285F4?logo=googlegemini&logoColor=white)](https://ai.google.dev/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22C55E.svg)](./LICENSE)
 
-**在线体验（Live Demo）**：[https://koma.vibeshell.ai](https://koma.vibeshell.ai) ｜ **实时演示视频（Demo Video）**：[观看「哥特双马尾少女」完整演示 (MP4)](https://file.vibeshell.ai/f/15/5lL9WRS.mp4)
+**在线体验（Live Demo）**：[https://koma.vibeshell.ai](https://koma.vibeshell.ai) ｜ **实时演示视频（Demo Video）**：[观看「蔷薇哥特少女」大幅动作演示 (MP4)](./docs/koma-rig-promo.mp4)
 
 <br />
 
@@ -59,7 +59,7 @@
 
 ## 界面预览 & 演示视频
 
-> **演示视频（1280×800 · 30fps）**：[点击观看「哥特双马尾少女」实时追踪、表情、物理与网格演示](https://file.vibeshell.ai/f/15/5lL9WRS.mp4)
+> **演示视频（1280×800 · 30fps · 14.4 秒）**：[点击观看「蔷薇哥特少女」大幅三轴运动、表情组合、跳跃与发丝物理演示](./docs/koma-rig-promo.mp4)
 
 <table>
   <tr>
@@ -205,6 +205,8 @@ npx wrangler secret put GEMINI_API_KEY
 koma-rig/
 ├── docs/screenshots/          # README 展示截图
 ├── public/presets/gothic/     # 内置「哥特双马尾少女」12 层 Nano Banana 3 精细预拆件素材
+├── public/presets/cyber/      # 内置「赛博机能银发少女」10 层精细预拆件素材
+├── public/presets/rose/       # 内置「蔷薇哥特少女」12 层精细预拆件素材（README 演示角色）
 ├── server/
 │   ├── index.ts               # Node.js Express API 服务（本地开发与自托管）
 │   └── nanoBanana.ts          # Gemini 官方 SDK 与 VibeShell / OpenAI 兼容中转适配层
@@ -224,7 +226,8 @@ koma-rig/
 │   │   ├── physics.ts         # 头发/躯干弹簧物理与呼吸、眨眼驱动
 │   │   ├── localDecomposer.ts # 本地免 API Key 轮廓快速拆件引擎
 │   │   ├── presets.ts         # 表情、动作与提示词预设
-│   │   └── defaultPreset.ts   # 内置「哥特双马尾少女」演示模型配置
+│   │   ├── defaultPreset.ts   # 内置预设角色注册与默认演示模型
+│   │   └── rosePreset.ts      # 「蔷薇哥特少女」12 层模型、定位点与物理参数
 │   ├── services/
 │   │   ├── api.ts             # 前端 API 客户端与本地多渠道配置管理
 │   │   └── historyStorage.ts  # IndexedDB 角色历史与上传原图持久化引擎

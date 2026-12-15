@@ -1,4 +1,5 @@
 import type { AvatarModel } from '../types/rig';
+import { ROSE_PRESET_MODEL } from './rosePreset';
 
 export const GOTHIC_PRESET_MODEL: AvatarModel = {
   id: 'preset-gothic-twintail-atelier',
@@ -437,6 +438,7 @@ export const CYBER_PRESET_MODEL: AvatarModel = {
 export const BUILTIN_PRESET_MODELS: AvatarModel[] = [
   GOTHIC_PRESET_MODEL,
   CYBER_PRESET_MODEL,
+  ROSE_PRESET_MODEL,
 ];
 
 export const DEFAULT_PRESET_MODEL = GOTHIC_PRESET_MODEL;

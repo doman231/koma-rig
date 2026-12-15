@@ -1789,14 +1789,8 @@ export default function App() {
                 setSelectedDraftForCreator(null);
                 setCreatorOpen(true);
               }}
-              onSelectHistoryRecord={(id) => {
-                setMobileSheet('none');
-                handleSelectHistoryRecord(id);
-              }}
-              onSelectPreset={(presetId) => {
-                setMobileSheet('none');
-                handleSelectPreset(presetId);
-              }}
+              onSelectHistoryRecord={handleSelectHistoryRecord}
+              onSelectPreset={handleSelectPreset}
               onOpenHistory={() => {
                 setMobileSheet('none');
                 setHistoryOpen(true);
