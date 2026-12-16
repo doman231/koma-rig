@@ -194,6 +194,11 @@ function createStyledBackdropCanvas(
   const ctx = c.getContext('2d');
   if (!ctx) return c;
 
+  if (background === 'transparent') {
+    ctx.clearRect(0, 0, w, h);
+    return c;
+  }
+
   if (background === 'chroma') {
     ctx.fillStyle = '#00D62B';
     ctx.fillRect(0, 0, w, h);

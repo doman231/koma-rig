@@ -6,7 +6,6 @@ import {
   History,
   KeyRound,
   Crosshair,
-  Video,
   Circle,
   Square,
   RotateCcw,
@@ -23,6 +22,13 @@ import {
   Sliders,
   SlidersHorizontal,
   X,
+  Mic,
+  MicOff,
+  Music,
+  Tv,
+  Copy,
+  ChevronDown,
+  FileSpreadsheet,
 } from 'lucide-react';
 import type {
   AvatarLandmarks,
@@ -64,6 +70,8 @@ import {
   exportHistoryBackupZip,
   importRigFromFile,
 } from './utils/rigArchive';
+import { exportRigPsd } from './utils/psdExport';
+import { AudioLipSyncEngine, type LipSyncSource } from './utils/audioLipSync';
 import { triggerVideoDownload } from './utils/stageRecorder';
 import {
   buildHeadRoiCrop,
@@ -95,7 +103,37 @@ const STAGE_SWATCHES: Array<{ id: StageBackground; color: string; ring: string }
   { id: 'grid', color: '#E2DDD2', ring: '#BFB8AA' },
   { id: 'chroma', color: '#00D62B', ring: '#059669' },
   { id: 'ink', color: '#181C26', ring: '#334155' },
+  { id: 'transparent', color: 'transparent', ring: '#94A3B8' },
 ];
+
+const VALID_STAGE_BGS = new Set<StageBackground>(['paper', 'grid', 'chroma', 'ink', 'transparent']);
+
+function parseInitialUrlOptions(): {
+  obsMode: boolean;
+  bg?: StageBackground;
+  idle?: boolean;
+  presetParam?: string;
+} {
+  if (typeof window === 'undefined') return { obsMode: false };
+  const sp = new URLSearchParams(window.location.search);
+  const obsMode = sp.get('obs') === '1' || sp.get('obs') === 'true' || sp.get('clean') === '1';
+  const rawBg = sp.get('bg') as StageBackground | null;
+  const bg = rawBg && VALID_STAGE_BGS.has(rawBg) ? rawBg : obsMode ? 'transparent' : undefined;
+  const idleRaw = sp.get('idle');
+  const idle = idleRaw === '0' || idleRaw === 'false' ? false : idleRaw === '1' || idleRaw === 'true' ? true : undefined;
+  const presetParam = sp.get('preset')?.trim() || undefined;
+  return { obsMode, bg, idle, presetParam };
+}
+
+function resolvePresetByQueryParam(param: string): AvatarModel | null {
+  const exact = getBuiltinPresetById(param);
+  if (exact) return exact;
+  const lower = param.toLowerCase();
+  if (lower === 'rose') return getBuiltinPresetById('preset-rose-gothic-01') ?? null;
+  if (lower === 'gothic') return getBuiltinPresetById('preset-gothic-twintail-01') ?? null;
+  if (lower === 'cyber') return getBuiltinPresetById('preset-cyber-silver-01') ?? null;
+  return null;
+}
 
 export default function App() {
   const {
@@ -129,7 +167,26 @@ export default function App() {
     };
   }, [langMenuOpen]);
 
-  const [model, setModel] = useState<AvatarModel>(DEFAULT_PRESET_MODEL);
+  const [initialUrlOpts] = useState(() => parseInitialUrlOptions());
+  const [obsMode, setObsMode] = useState<boolean>(initialUrlOpts.obsMode);
+  const [obsMenuOpen, setObsMenuOpen] = useState(false);
+  const obsMenuRef = useRef<HTMLDivElement>(null);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const exportMenuRef = useRef<HTMLDivElement>(null);
+  const [isExportingPsd, setIsExportingPsd] = useState(false);
+
+  const lipSyncEngineRef = useRef<AudioLipSyncEngine | null>(null);
+  if (!lipSyncEngineRef.current) {
+    lipSyncEngineRef.current = new AudioLipSyncEngine();
+  }
+  const [lipSyncSource, setLipSyncSource] = useState<LipSyncSource>('none');
+  const [lipSyncFileName, setLipSyncFileName] = useState<string | null>(null);
+  const [lipSyncLevel, setLipSyncLevel] = useState<number>(0);
+  const audioFileInputRef = useRef<HTMLInputElement>(null);
+
+  const [model, setModel] = useState<AvatarModel>(
+    () => (initialUrlOpts.presetParam && resolvePresetByQueryParam(initialUrlOpts.presetParam)) || DEFAULT_PRESET_MODEL
+  );
   const [params, setParams] = useState<RigParams>({ ...DEFAULT_RIG_PARAMS });
   const [liveParams, setLiveParams] = useState<RigParams>({ ...DEFAULT_RIG_PARAMS });
   const [activeExpression, setActiveExpression] = useState<ExpressionId>('normal');
@@ -141,14 +198,14 @@ export default function App() {
   const [resetCameraTrigger, setResetCameraTrigger] = useState(0);
 
   const [settings, setSettings] = useState<ViewerSettings>({
-    autoIdle: true,
-    dragFollow: true,
+    autoIdle: initialUrlOpts.idle ?? true,
+    dragFollow: !initialUrlOpts.obsMode,
     autoBlink: true,
     autoBreath: true,
     physicsEnabled: true,
     showMesh: false,
     editLandmarks: false,
-    background: 'paper',
+    background: initialUrlOpts.bg ?? 'paper',
   });
   const [idleActCombo, setIdleActCombo] = useState<{ expr: ExpressionId; motion: MotionId } | null>(
     null
@@ -215,6 +272,7 @@ export default function App() {
     (async () => {
       const records = await refreshHistoryLists();
       if (cancelled) return;
+      if (initialUrlOpts.presetParam) return;
       const savedActiveId = getActiveModelId();
       if (savedActiveId) {
         const builtin = getBuiltinPresetById(savedActiveId);
@@ -705,6 +763,175 @@ export default function App() {
     }
   }, [getPresetDisplayName, isExporting, model, showToast, t]);
 
+  // Sync true alpha transparency class on <html> for OBS Browser Source
+  useEffect(() => {
+    const isTransparentObs = obsMode && settings.background === 'transparent';
+    document.documentElement.classList.toggle('obs-transparent-mode', isTransparentObs);
+    return () => {
+      document.documentElement.classList.remove('obs-transparent-mode');
+    };
+  }, [obsMode, settings.background]);
+
+  // ESC exits OBS clean mode; cleanup lip-sync audio engine on unmount
+  useEffect(() => {
+    if (!obsMode) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setObsMode(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [obsMode]);
+
+  useEffect(() => {
+    const engine = lipSyncEngineRef.current;
+    return () => {
+      engine?.stop();
+    };
+  }, []);
+
+  // Close Export / OBS dropdowns on outside pointerdown or ESC
+  useEffect(() => {
+    if (!exportMenuOpen && !obsMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (exportMenuOpen && exportMenuRef.current && !exportMenuRef.current.contains(target)) {
+        setExportMenuOpen(false);
+      }
+      if (obsMenuOpen && obsMenuRef.current && !obsMenuRef.current.contains(target)) {
+        setObsMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setExportMenuOpen(false);
+        setObsMenuOpen(false);
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [exportMenuOpen, obsMenuOpen]);
+
+  const handleExportPsd = useCallback(async () => {
+    if (isExportingPsd) return;
+    setExportMenuOpen(false);
+    setIsExportingPsd(true);
+    try {
+      const displayName = getPresetDisplayName(model.id, model.name);
+      await exportRigPsd({ ...model, name: displayName });
+      showToast(t('toast.exportedPsd', { name: displayName }));
+    } catch (err: any) {
+      showToast(t('toast.exportPsdFailed', { error: err?.message || 'Unknown error' }));
+    } finally {
+      setIsExportingPsd(false);
+    }
+  }, [getPresetDisplayName, isExportingPsd, model, showToast, t]);
+
+  const handleToggleMicLipSync = useCallback(async () => {
+    const engine = lipSyncEngineRef.current;
+    if (!engine) return;
+    if (lipSyncSource === 'mic') {
+      engine.stop();
+      setLipSyncSource('none');
+      setLipSyncFileName(null);
+      setLipSyncLevel(0);
+      showToast(t('toast.micStopped'));
+      return;
+    }
+    try {
+      await engine.startMic();
+      setLipSyncSource('mic');
+      setLipSyncFileName(null);
+      showToast(t('toast.micStarted'));
+    } catch (err: any) {
+      engine.stop();
+      setLipSyncSource('none');
+      showToast(t('toast.micFailed', { error: err?.message || 'Permission denied' }));
+    }
+  }, [lipSyncSource, showToast, t]);
+
+  const handleAudioLipSyncFile = useCallback(
+    async (file: File) => {
+      const engine = lipSyncEngineRef.current;
+      if (!engine) return;
+      try {
+        await engine.startAudioFile(file, () => {
+          setLipSyncSource('none');
+          setLipSyncFileName(null);
+          setLipSyncLevel(0);
+          showToast(t('toast.audioEnded'));
+        });
+        setLipSyncSource('file');
+        setLipSyncFileName(file.name);
+        showToast(t('toast.audioStarted', { name: file.name }));
+      } catch (err: any) {
+        engine.stop();
+        setLipSyncSource('none');
+        setLipSyncFileName(null);
+        showToast(t('toast.audioFailed', { error: err?.message || 'Unsupported format' }));
+      }
+    },
+    [showToast, t]
+  );
+
+  const handleStopAudioLipSync = useCallback(() => {
+    lipSyncEngineRef.current?.stop();
+    setLipSyncSource('none');
+    setLipSyncFileName(null);
+    setLipSyncLevel(0);
+  }, []);
+
+  const buildObsUrl = useCallback(
+    (bg: 'transparent' | 'chroma') => {
+      const url = new URL(window.location.href);
+      url.search = '';
+      url.searchParams.set('obs', '1');
+      url.searchParams.set('bg', bg);
+      if (isBuiltinPresetId(model.id)) {
+        url.searchParams.set('preset', model.id);
+      }
+      return url.toString();
+    },
+    [model.id]
+  );
+
+  const handleCopyObsUrl = useCallback(
+    async (bg: 'transparent' | 'chroma') => {
+      const url = buildObsUrl(bg);
+      setObsMenuOpen(false);
+      try {
+        await navigator.clipboard.writeText(url);
+      } catch {
+        const ta = document.createElement('textarea');
+        ta.value = url;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      }
+      showToast(t('toast.obsCopied', { mode: getStageBgLabel(bg) }));
+    },
+    [buildObsUrl, getStageBgLabel, showToast, t]
+  );
+
+  const handleEnterObsMode = useCallback(() => {
+    setObsMenuOpen(false);
+    setMobileSheet('none');
+    setObsMode(true);
+    setSettings((s) => ({
+      ...s,
+      background: s.background === 'chroma' || s.background === 'transparent' ? s.background : 'transparent',
+    }));
+    showToast(t('toast.obsEntered'));
+  }, [showToast, t]);
+
   const handleExportHistoryRecord = useCallback(
     async (id: string) => {
       if (exportingRecordId) return;
@@ -1086,6 +1313,47 @@ export default function App() {
   const currentLocaleOption = LOCALE_OPTIONS.find((o) => o.id === locale) || LOCALE_OPTIONS[0];
   const providerShortLabel = activeProvider === 'google' ? t('api.googleShort') : t('api.relayShort');
 
+  // Pure OBS Browser Source / Clean Capture View (?obs=1 or toggled via OBS button)
+  if (obsMode) {
+    return (
+      <div
+        data-testid="obs-clean-stage"
+        className={`relative w-screen h-dvh overflow-hidden ${
+          settings.background === 'transparent' ? 'bg-transparent' : ''
+        }`}
+      >
+        <Live2DStage
+          ref={stageRef}
+          model={model}
+          manualParams={params}
+          settings={settings}
+          activeMotions={activeMotions}
+          isRecording={false}
+          obsMode={true}
+          lipSyncEngine={lipSyncEngineRef.current || undefined}
+          highlightedPartId={null}
+          resetCameraTrigger={resetCameraTrigger}
+          onFpsUpdate={setFps}
+          onEffectiveParamsSample={setLiveParams}
+          onLipSyncLevel={setLipSyncLevel}
+          onLandmarksChange={handleLandmarksChange}
+          onMotionComplete={(doneId) =>
+            setActiveMotions((curr) => curr.filter((m) => !(m.id === doneId && !m.loop)))
+          }
+        />
+        {/* Invisible until hovered so OBS captures 100% pure character */}
+        <button
+          type="button"
+          data-testid="obs-exit-btn"
+          onClick={() => setObsMode(false)}
+          className="fixed top-3 right-3 z-50 rounded-full border border-white/25 bg-[#1A1917]/80 px-3 py-1.5 text-[11px] font-semibold text-white backdrop-blur-md shadow-lg opacity-0 hover:opacity-100 focus:opacity-100 transition-opacity cursor-pointer"
+        >
+          {t('obs.exitClean')}
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div
       className="relative w-screen h-dvh flex flex-col overflow-hidden bg-[#F4F1EA] text-[#1A1917]"
@@ -1187,21 +1455,86 @@ export default function App() {
             </span>
             {STAGE_SWATCHES.map((sw) => {
               const selected = settings.background === sw.id;
+              const isTrans = sw.id === 'transparent';
               return (
                 <button
                   key={sw.id}
                   title={getStageBgLabel(sw.id)}
+                  data-testid={`stage-bg-${sw.id}`}
                   onClick={() => setSettings((s) => ({ ...s, background: sw.id }))}
                   className={`w-4 h-4 rounded-full transition cursor-pointer ${
+                    isTrans ? 'checker-thumb-light' : ''
+                  } ${
                     selected ? 'ring-2 ring-offset-1 ring-[#254EDB] scale-110' : 'hover:scale-105'
                   }`}
                   style={{
-                    backgroundColor: sw.color,
+                    ...(isTrans ? {} : { backgroundColor: sw.color }),
                     border: `1px solid ${sw.ring}`,
                   }}
                 />
               );
             })}
+          </div>
+
+          {/* OBS Clean Mode & Browser Source URL Dropdown */}
+          <div className="relative" ref={obsMenuRef}>
+            <button
+              type="button"
+              data-testid="obs-menu-btn"
+              onClick={() => setObsMenuOpen((v) => !v)}
+              title={t('obs.title')}
+              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold whitespace-nowrap transition cursor-pointer ${
+                obsMenuOpen
+                  ? 'border-[#7C3AED] bg-[#7C3AED]/10 text-[#6D28D9]'
+                  : 'border-[#E2DDD3] bg-[#F6F4EE] hover:border-[#7C3AED]/45 hover:text-[#6D28D9] text-[#4C4843]'
+              }`}
+            >
+              <Tv className="w-3.5 h-3.5 shrink-0" />
+              <span>{t('obs.btn')}</span>
+            </button>
+            {obsMenuOpen && (
+              <div
+                data-testid="obs-menu-popover"
+                className="absolute right-0 mt-1.5 w-64 rounded-xl border border-[#DFD9CE] bg-white p-1.5 shadow-xl z-50 space-y-1"
+              >
+                <button
+                  type="button"
+                  data-testid="obs-enter-clean-btn"
+                  onClick={handleEnterObsMode}
+                  className="w-full text-left rounded-lg px-2.5 py-2 hover:bg-[#F5F2EB] transition cursor-pointer"
+                >
+                  <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[#1A1917]">
+                    <Tv className="w-3.5 h-3.5 text-[#7C3AED] shrink-0" />
+                    <span>{t('obs.enterClean')}</span>
+                  </div>
+                  <p className="text-[10.5px] text-[#7A746C] mt-0.5 leading-snug">
+                    {t('obs.enterCleanDesc')}
+                  </p>
+                </button>
+                <div className="h-[1px] bg-[#EFEBE2] my-0.5" />
+                <button
+                  type="button"
+                  data-testid="obs-copy-transparent-btn"
+                  onClick={() => handleCopyObsUrl('transparent')}
+                  className="w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[11.5px] font-medium text-[#2A2825] hover:bg-[#EEF2FD] hover:text-[#254EDB] transition cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{t('obs.copyTransparent')}</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="obs-copy-chroma-btn"
+                  onClick={() => handleCopyObsUrl('chroma')}
+                  className="w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[11.5px] font-medium text-[#2A2825] hover:bg-[#ECFDF5] hover:text-[#047857] transition cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{t('obs.copyChroma')}</span>
+                </button>
+                <p className="px-2.5 pt-1 pb-0.5 text-[10px] text-[#8C867D] leading-relaxed">
+                  {t('obs.copyHint')}
+                </p>
+              </div>
+            )}
           </div>
         </div>
 
@@ -1307,19 +1640,68 @@ export default function App() {
             {t('header.import')}
           </button>
 
-          <button
-            onClick={handleExportZip}
-            disabled={isExporting}
-            title={t('header.exportTitle')}
-            className="hidden md:inline-flex items-center gap-1 rounded-lg border border-[#E2DDD3] bg-white hover:border-[#1A1917]/30 px-2 py-1.5 text-[11.5px] font-medium text-[#2A2825] whitespace-nowrap transition cursor-pointer disabled:opacity-50"
-          >
-            {isExporting ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-            ) : (
-              <Download className="w-3.5 h-3.5 shrink-0" />
+          <div className="relative hidden md:block" ref={exportMenuRef}>
+            <button
+              type="button"
+              data-testid="header-export-btn"
+              onClick={() => setExportMenuOpen((v) => !v)}
+              disabled={isExporting || isExportingPsd}
+              title={t('header.exportTitle')}
+              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-[11.5px] font-medium whitespace-nowrap transition cursor-pointer disabled:opacity-50 ${
+                exportMenuOpen
+                  ? 'border-[#254EDB] bg-[#254EDB]/10 text-[#254EDB]'
+                  : 'border-[#E2DDD3] bg-white hover:border-[#1A1917]/30 text-[#2A2825]'
+              }`}
+            >
+              {isExporting || isExportingPsd ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+              ) : (
+                <Download className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span>{t('header.export')}</span>
+              <ChevronDown className="w-3 h-3 opacity-65 shrink-0" />
+            </button>
+            {exportMenuOpen && (
+              <div
+                data-testid="export-menu-popover"
+                className="absolute right-0 mt-1.5 w-64 rounded-xl border border-[#DFD9CE] bg-white p-1.5 shadow-xl z-50 space-y-1"
+              >
+                <button
+                  type="button"
+                  data-testid="export-psd-btn"
+                  onClick={handleExportPsd}
+                  disabled={isExportingPsd}
+                  className="w-full text-left rounded-lg px-2.5 py-2 hover:bg-[#EEF2FD] transition cursor-pointer disabled:opacity-50"
+                >
+                  <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[#1A1917]">
+                    <FileSpreadsheet className="w-3.5 h-3.5 text-[#254EDB] shrink-0" />
+                    <span>{t('header.exportPsd')}</span>
+                  </div>
+                  <p className="text-[10.5px] text-[#66615B] mt-0.5 leading-snug">
+                    {t('header.exportPsdDesc')}
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  data-testid="export-zip-btn"
+                  onClick={() => {
+                    setExportMenuOpen(false);
+                    handleExportZip();
+                  }}
+                  disabled={isExporting}
+                  className="w-full text-left rounded-lg px-2.5 py-2 hover:bg-[#F5F2EB] transition cursor-pointer disabled:opacity-50"
+                >
+                  <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[#1A1917]">
+                    <Download className="w-3.5 h-3.5 text-[#4C4843] shrink-0" />
+                    <span>{t('header.exportZip')}</span>
+                  </div>
+                  <p className="text-[10.5px] text-[#66615B] mt-0.5 leading-snug">
+                    {t('header.exportZipDesc')}
+                  </p>
+                </button>
+              </div>
             )}
-            {t('header.export')}
-          </button>
+          </div>
 
           <button
             onClick={() => {
@@ -1388,10 +1770,13 @@ export default function App() {
               settings={settings}
               activeMotions={activeMotions}
               isRecording={isRecording}
+              obsMode={false}
+              lipSyncEngine={lipSyncEngineRef.current || undefined}
               highlightedPartId={highlightedPartId}
               resetCameraTrigger={resetCameraTrigger}
               onFpsUpdate={setFps}
               onEffectiveParamsSample={setLiveParams}
+              onLipSyncLevel={setLipSyncLevel}
               onLandmarksChange={handleLandmarksChange}
               onMotionComplete={(doneId) =>
                 setActiveMotions((curr) => curr.filter((m) => !(m.id === doneId && !m.loop)))
@@ -1563,6 +1948,73 @@ export default function App() {
                   </div>
                   <div className="h-4 w-[1px] bg-[#E2DDD3] shrink-0" />
                   <div className="flex items-center gap-1.5 shrink-0">
+                    <input
+                      ref={audioFileInputRef}
+                      type="file"
+                      accept="audio/*,.mp3,.wav,.ogg,.m4a,.webm"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const f = e.target.files?.[0];
+                        e.target.value = '';
+                        if (f) await handleAudioLipSyncFile(f);
+                      }}
+                    />
+                    <button
+                      type="button"
+                      data-testid="dock-mic-btn"
+                      onClick={handleToggleMicLipSync}
+                      title={t('lipsync.micTitle')}
+                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10.5px] font-semibold whitespace-nowrap transition cursor-pointer shrink-0 ${
+                        lipSyncSource === 'mic'
+                          ? 'border-[#16A34A] bg-[#16A34A] text-white shadow-xs'
+                          : 'border-[#0D9488]/35 bg-[#F0FDFA] hover:bg-[#CCFBF1] text-[#0F766E]'
+                      }`}
+                    >
+                      {lipSyncSource === 'mic' ? (
+                        <>
+                          <Mic className="w-3 h-3 animate-pulse shrink-0" />
+                          <span>{t('lipsync.micActive')}</span>
+                          <span className="w-6 h-1.5 rounded-full bg-white/30 overflow-hidden inline-block">
+                            <span
+                              className="block h-full bg-white rounded-full transition-[width] duration-75"
+                              style={{ width: `${Math.round(Math.min(1, lipSyncLevel) * 100)}%` }}
+                            />
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <MicOff className="w-3 h-3 shrink-0" />
+                          <span>{t('lipsync.mic')}</span>
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="dock-audio-btn"
+                      onClick={() =>
+                        lipSyncSource === 'file'
+                          ? handleStopAudioLipSync()
+                          : audioFileInputRef.current?.click()
+                      }
+                      title={lipSyncFileName ? `${t('lipsync.stopAudio')}: ${lipSyncFileName}` : t('lipsync.audioTitle')}
+                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10.5px] font-medium whitespace-nowrap transition cursor-pointer shrink-0 ${
+                        lipSyncSource === 'file'
+                          ? 'border-[#254EDB] bg-[#254EDB] text-white shadow-xs'
+                          : 'border-[#E2DDD3] bg-[#FAF8F4] hover:border-[#254EDB]/45 hover:text-[#254EDB] text-[#4C4843]'
+                      }`}
+                    >
+                      {lipSyncSource === 'file' ? (
+                        <>
+                          <Square className="w-2.5 h-2.5 fill-current shrink-0" />
+                          <span>{t('lipsync.stopAudio')}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Music className="w-3 h-3 shrink-0" />
+                          <span>{t('lipsync.audio')}</span>
+                        </>
+                      )}
+                    </button>
                     <button
                       type="button"
                       onClick={handleToggleRecording}
@@ -1588,14 +2040,6 @@ export default function App() {
                           {t('rec.start')}
                         </>
                       )}
-                    </button>
-                    <button
-                      onClick={() => showToast(t('dock.mocapToast'))}
-                      title={t('dock.mocapTitle')}
-                      className="inline-flex items-center gap-1 rounded-md border border-[#0D9488]/30 bg-[#0D9488]/8 hover:bg-[#0D9488]/15 px-2 py-0.5 text-[10.5px] font-medium text-[#0F766E] whitespace-nowrap transition cursor-pointer shrink-0"
-                    >
-                      <Video className="w-3 h-3" />
-                      {t('dock.mocap')}
                     </button>
                   </div>
                 </div>
@@ -1901,28 +2345,29 @@ export default function App() {
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-[#7A746C] mb-2">
                   {t('stage.backdropTitle')}
                 </div>
-                <div className="grid grid-cols-4 gap-2">
+                <div className="grid grid-cols-5 gap-1.5">
                   {STAGE_SWATCHES.map((sw) => {
                     const selected = settings.background === sw.id;
+                    const isTrans = sw.id === 'transparent';
                     return (
                       <button
                         key={sw.id}
                         type="button"
                         onClick={() => setSettings((s) => ({ ...s, background: sw.id }))}
-                        className={`flex flex-col items-center gap-1.5 rounded-xl border p-2.5 transition cursor-pointer ${
+                        className={`flex flex-col items-center gap-1.5 rounded-xl border p-2 transition cursor-pointer ${
                           selected
                             ? 'border-[#254EDB] bg-[#EEF2FD]'
                             : 'border-[#E2DDD3] bg-white'
                         }`}
                       >
                         <span
-                          className="w-6 h-6 rounded-full"
+                          className={`w-6 h-6 rounded-full ${isTrans ? 'checker-thumb-light' : ''}`}
                           style={{
-                            backgroundColor: sw.color,
+                            ...(isTrans ? {} : { backgroundColor: sw.color }),
                             border: `1.5px solid ${sw.ring}`,
                           }}
                         />
-                        <span className="text-[10.5px] font-medium text-[#3B3834] text-center leading-tight line-clamp-1">
+                        <span className="text-[10px] font-medium text-[#3B3834] text-center leading-tight line-clamp-1">
                           {getStageBgLabel(sw.id)}
                         </span>
                       </button>
@@ -1931,12 +2376,65 @@ export default function App() {
                 </div>
               </div>
 
+              {/* Lip-Sync & OBS Streaming */}
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#7A746C] mb-2">
+                  {t('lipsync.mic')} & {t('obs.btn')}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={handleToggleMicLipSync}
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-semibold cursor-pointer ${
+                      lipSyncSource === 'mic'
+                        ? 'border-[#16A34A] bg-[#16A34A] text-white'
+                        : 'border-[#DFD9CE] bg-white text-[#0F766E]'
+                    }`}
+                  >
+                    <Mic className="w-3.5 h-3.5" />
+                    {lipSyncSource === 'mic' ? t('lipsync.micActive') : t('lipsync.mic')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      lipSyncSource === 'file'
+                        ? handleStopAudioLipSync()
+                        : audioFileInputRef.current?.click()
+                    }
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-semibold cursor-pointer ${
+                      lipSyncSource === 'file'
+                        ? 'border-[#254EDB] bg-[#254EDB] text-white'
+                        : 'border-[#DFD9CE] bg-white text-[#2A2825]'
+                    }`}
+                  >
+                    <Music className="w-3.5 h-3.5" />
+                    {lipSyncSource === 'file' ? t('lipsync.stopAudio') : t('lipsync.audio')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleEnterObsMode}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#DFD9CE] bg-white py-2.5 text-xs font-semibold text-[#6D28D9] cursor-pointer"
+                  >
+                    <Tv className="w-3.5 h-3.5" />
+                    {t('obs.enterClean')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyObsUrl('transparent')}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#DFD9CE] bg-white py-2.5 text-xs font-semibold text-[#2A2825] cursor-pointer"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    {t('obs.copyTransparent')}
+                  </button>
+                </div>
+              </div>
+
               {/* Import / Export & GitHub */}
               <div>
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-[#7A746C] mb-2">
                   {t('mobile.stageFiles')}
                 </div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-3 gap-2">
                   <button
                     type="button"
                     onClick={() => {
@@ -1944,7 +2442,7 @@ export default function App() {
                       importInputRef.current?.click();
                     }}
                     disabled={isImporting}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#DFD9CE] bg-white py-2.5 text-xs font-semibold text-[#2A2825] cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center justify-center gap-1 rounded-xl border border-[#DFD9CE] bg-white py-2.5 text-xs font-semibold text-[#2A2825] cursor-pointer disabled:opacity-50"
                   >
                     {isImporting ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1960,14 +2458,30 @@ export default function App() {
                       handleExportZip();
                     }}
                     disabled={isExporting}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#DFD9CE] bg-white py-2.5 text-xs font-semibold text-[#2A2825] cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center justify-center gap-1 rounded-xl border border-[#DFD9CE] bg-white py-2.5 text-xs font-semibold text-[#2A2825] cursor-pointer disabled:opacity-50"
                   >
                     {isExporting ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     ) : (
                       <Download className="w-3.5 h-3.5" />
                     )}
-                    {t('header.export')}
+                    ZIP
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileSheet('none');
+                      handleExportPsd();
+                    }}
+                    disabled={isExportingPsd}
+                    className="inline-flex items-center justify-center gap-1 rounded-xl border border-[#254EDB]/35 bg-[#EEF2FD] py-2.5 text-xs font-semibold text-[#254EDB] cursor-pointer disabled:opacity-50"
+                  >
+                    {isExportingPsd ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <FileSpreadsheet className="w-3.5 h-3.5" />
+                    )}
+                    PSD
                   </button>
                 </div>
               </div>

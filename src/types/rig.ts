@@ -113,7 +113,7 @@ export interface AvatarModel {
 
 export type ExpressionId = 'normal' | 'tsun' | 'blush' | 'wink' | 'surprised' | 'sleepy';
 export type MotionId = 'nod' | 'tilt' | 'talk' | 'breeze' | 'bounce';
-export type StageBackground = 'paper' | 'grid' | 'chroma' | 'ink';
+export type StageBackground = 'paper' | 'grid' | 'chroma' | 'ink' | 'transparent';
 
 export interface ViewerSettings {
   autoIdle: boolean;

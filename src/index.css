@@ -57,6 +57,26 @@
   background-size: 100% 100%, 24px 24px;
 }
 
+.bg-stage-transparent {
+  background-color: transparent;
+  background-image:
+    linear-gradient(45deg, rgba(26, 25, 23, 0.06) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(26, 25, 23, 0.06) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(26, 25, 23, 0.06) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(26, 25, 23, 0.06) 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+
+/* True alpha transparency for OBS Browser Source (?obs=1&bg=transparent) */
+html.obs-transparent-mode,
+html.obs-transparent-mode body,
+html.obs-transparent-mode #root {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
 .checker-thumb-light {
   background-color: #f6f4ef;
   background-image:

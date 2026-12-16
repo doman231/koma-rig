@@ -21,6 +21,7 @@ import {
   type RecordingResult,
   type RecordingStartInfo,
 } from '../utils/stageRecorder';
+import type { AudioLipSyncEngine } from '../utils/audioLipSync';
 import { useI18n } from '../i18n/I18nContext';
 import type { TranslationKey } from '../i18n/translations';
 
@@ -35,10 +36,13 @@ interface Live2DStageProps {
   settings: ViewerSettings;
   activeMotions: Array<{ id: MotionId; startedAt: number; loop?: boolean }>;
   isRecording?: boolean;
+  obsMode?: boolean;
+  lipSyncEngine?: AudioLipSyncEngine;
   highlightedPartId: string | null;
   resetCameraTrigger: number;
   onFpsUpdate: (fps: number) => void;
   onEffectiveParamsSample?: (params: RigParams) => void;
+  onLipSyncLevel?: (level: number) => void;
   onLandmarksChange: (next: AvatarLandmarks) => void;
   onMotionComplete: (motionId: MotionId) => void;
 }
@@ -81,10 +85,13 @@ export const Live2DStage = forwardRef<Live2DStageHandle, Live2DStageProps>(funct
     settings,
     activeMotions,
     isRecording = false,
+    obsMode = false,
+    lipSyncEngine,
     highlightedPartId,
     resetCameraTrigger,
     onFpsUpdate,
     onEffectiveParamsSample,
+    onLipSyncLevel,
     onLandmarksChange,
     onMotionComplete,
   },
@@ -112,6 +119,10 @@ export const Live2DStage = forwardRef<Live2DStageHandle, Live2DStageProps>(funct
   activeMotionsRef.current = activeMotions;
   const isRecordingRef = useRef(isRecording);
   isRecordingRef.current = isRecording;
+  const lipSyncEngineRef = useRef(lipSyncEngine);
+  lipSyncEngineRef.current = lipSyncEngine;
+  const onLipSyncLevelRef = useRef(onLipSyncLevel);
+  onLipSyncLevelRef.current = onLipSyncLevel;
   const highlightedPartRef = useRef(highlightedPartId);
   highlightedPartRef.current = highlightedPartId;
 
@@ -372,6 +383,32 @@ export const Live2DStage = forwardRef<Live2DStageHandle, Live2DStageProps>(funct
         }
       }
 
+      // 4.5) Real-time Audio / Microphone Lip-Sync (PNGTuber+ mode)
+      let sampledLipLevel = 0;
+      const lipEngine = lipSyncEngineRef.current;
+      if (lipEngine && lipEngine.isActive()) {
+        const lip = lipEngine.sample(dt);
+        if (lip.active) {
+          sampledLipLevel = lip.level;
+          target.mouthOpenY = Math.max(target.mouthOpenY, lip.mouthOpenY);
+          if (lip.speakEnergy > 0.015) {
+            target.angleY = Math.max(
+              -30,
+              Math.min(30, target.angleY + Math.sin(lip.speakPhase) * 3.8 * lip.speakEnergy)
+            );
+            target.angleZ = Math.max(
+              -30,
+              Math.min(30, target.angleZ + Math.cos(lip.speakPhase * 0.65) * 2.2 * lip.speakEnergy)
+            );
+            target.bodyAngleZ = Math.max(
+              -10,
+              Math.min(10, target.bodyAngleZ + Math.sin(lip.speakPhase * 0.5) * 1.4 * lip.speakEnergy)
+            );
+            target.browY = Math.max(-1, Math.min(1, target.browY + lip.speakEnergy * 0.14));
+          }
+        }
+      }
+
       // 5) Future Phase-2 External MoCap Frame Override (if fresh within 250ms)
       if (externalMocapRef.current && now - externalMocapRef.current.receivedAt < 250) {
         Object.assign(target, externalMocapRef.current.frame.params);
@@ -425,9 +462,14 @@ export const Live2DStage = forwardRef<Live2DStageHandle, Live2DStageProps>(funct
       }
 
       // Throttled live readout callback (15Hz)
-      if (onEffectiveParamsSample && now - lastUiSync > 66) {
+      if (now - lastUiSync > 66) {
         lastUiSync = now;
-        onEffectiveParamsSample({ ...sp });
+        if (onEffectiveParamsSample) {
+          onEffectiveParamsSample({ ...sp });
+        }
+        if (onLipSyncLevelRef.current) {
+          onLipSyncLevelRef.current(sampledLipLevel);
+        }
       }
     };
 
@@ -655,7 +697,11 @@ export const Live2DStage = forwardRef<Live2DStageHandle, Live2DStageProps>(funct
   };
 
   const bgClass =
-    settings.background === 'chroma'
+    settings.background === 'transparent'
+      ? obsMode
+        ? 'bg-transparent'
+        : 'bg-stage-transparent'
+      : settings.background === 'chroma'
       ? 'bg-stage-chroma'
       : settings.background === 'grid'
       ? 'bg-stage-grid'
@@ -664,6 +710,7 @@ export const Live2DStage = forwardRef<Live2DStageHandle, Live2DStageProps>(funct
       : 'bg-stage-paper';
 
   const isDarkStage = settings.background === 'ink';
+  const hideCropMarks = obsMode || settings.background === 'chroma' || settings.background === 'transparent';
   const cropColor = isDarkStage ? 'border-white/20' : 'border-[#1a1917]/15';
 
   const getPinCoord = (key: LandmarkPinKey) => {
@@ -687,8 +734,8 @@ export const Live2DStage = forwardRef<Live2DStageHandle, Live2DStageProps>(funct
       onWheel={handleWheel}
       onContextMenu={(e) => e.preventDefault()}
     >
-      {/* Subtle architectural drafting crop marks (hidden on chroma key) */}
-      {settings.background !== 'chroma' && (
+      {/* Subtle architectural drafting crop marks (hidden on chroma/transparent/OBS clean mode) */}
+      {!hideCropMarks && (
         <div className="pointer-events-none absolute inset-3 sm:inset-6 z-0">
           <div className={`absolute top-0 left-0 w-3.5 h-3.5 sm:w-4 sm:h-4 border-t-2 border-l-2 ${cropColor}`} />
           <div className={`absolute top-0 right-0 w-3.5 h-3.5 sm:w-4 sm:h-4 border-t-2 border-r-2 ${cropColor}`} />
