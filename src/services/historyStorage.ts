@@ -51,7 +51,7 @@ function isIndexedDbAvailable(): boolean {
 
 function openDb(): Promise<IDBDatabase> {
   if (!isIndexedDbAvailable()) {
-    return Promise.reject(new Error('当前浏览器环境不支持 IndexedDB 本地存储'));
+    return Promise.reject(new Error('This browser does not support IndexedDB local storage'));
   }
   if (dbPromise) return dbPromise;
 
@@ -74,7 +74,7 @@ function openDb(): Promise<IDBDatabase> {
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => {
       dbPromise = null;
-      reject(req.error || new Error('打开本地历史数据库失败'));
+      reject(req.error || new Error('Failed to open the local history database'));
     };
   });
 
@@ -84,15 +84,15 @@ function openDb(): Promise<IDBDatabase> {
 function requestToPromise<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error || new Error('IndexedDB 请求失败'));
+    req.onerror = () => reject(req.error || new Error('IndexedDB request failed'));
   });
 }
 
 function txComplete(tx: IDBTransaction): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error || new Error('IndexedDB 事务失败'));
-    tx.onabort = () => reject(tx.error || new Error('IndexedDB 事务已中止'));
+    tx.onerror = () => reject(tx.error || new Error('IndexedDB transaction failed'));
+    tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'));
   });
 }
 
@@ -411,7 +411,7 @@ export async function saveUploadDraft(input: {
     const isPresetPath = input.imageUrl.startsWith('/presets/');
     const blob = isPresetPath ? undefined : (await urlToBlob(input.imageUrl)) || undefined;
     const sizeBytes = blob?.size || 0;
-    const safeName = input.name.trim() || '未命名立绘';
+    const safeName = input.name.trim() || 'Untitled Art';
 
     // Avoid storing duplicate consecutive draft with identical name, dims, and byte size
     const existing = await listRawUploadDrafts(db);

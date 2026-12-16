@@ -2,7 +2,6 @@
   "name": "koma-rig",
   "version": "1.0.0",
   "description": "AI-powered 2D illustration layer decomposition, real-time Live2D-style rigging, physics stage, and rig bundle export studio.",
-  "main": "index.js",
   "type": "module",
   "scripts": {
     "dev": "concurrently -n API,WEB -c magenta,cyan \"tsx watch server/index.ts\" \"vite\"",
@@ -17,9 +16,8 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/haskaomni/koma-rig.git"
+    "url": "https://github.com/doman231/koma-rig.git"
   },
-  "homepage": "https://koma.vibeshell.ai",
   "keywords": [
     "koma-rig",
     "2d-rigging",

@@ -5,7 +5,7 @@ function loadImage(src: string): Promise<HTMLImageElement> {
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('无法加载图片'));
+    img.onerror = () => reject(new Error('Could not load the image'));
     img.src = src;
   });
 }
@@ -439,7 +439,7 @@ export async function localSmartDecompose(
   if (leftSide.pixels > 80) {
     parts.push({
       id: 'local_twin_tail_l',
-      name: '左侧飘发 / 轮廓',
+      name: 'Left Side Hair / Silhouette',
       role: 'twin_tail_l',
       imageUrl: leftSide.url,
       zIndex: 14,
@@ -459,7 +459,7 @@ export async function localSmartDecompose(
   if (rightSide.pixels > 80) {
     parts.push({
       id: 'local_twin_tail_r',
-      name: '右侧飘发 / 轮廓',
+      name: 'Right Side Hair / Silhouette',
       role: 'twin_tail_r',
       imageUrl: rightSide.url,
       zIndex: 15,
@@ -479,7 +479,7 @@ export async function localSmartDecompose(
   parts.push(
     {
       id: 'local_body',
-      name: '身体 / 服装',
+      name: 'Body / Outfit',
       role: 'body',
       imageUrl: body.url,
       zIndex: 25,
@@ -496,7 +496,7 @@ export async function localSmartDecompose(
     },
     {
       id: 'local_head_base',
-      name: '头部 / 完整面部',
+      name: 'Head / Full Face',
       role: 'head_base',
       imageUrl: head.url,
       zIndex: 45,
@@ -516,7 +516,7 @@ export async function localSmartDecompose(
   if (crown.pixels > 60) {
     parts.push({
       id: 'local_front_hair',
-      name: '发顶 / 前刘海',
+      name: 'Hair Top / Front Bangs',
       role: 'front_hair',
       imageUrl: crown.url,
       zIndex: 65,
@@ -544,7 +544,7 @@ export async function localSmartDecompose(
     createdWith: 'local-smart',
     createdAt: Date.now(),
     modelNote: sil.isFullBody
-      ? '已自动适配全身立绘轮廓（本地免 Key 模式支持头部摆动、呼吸与头发物理；精细独立眨眼与张嘴拆件请配置 Gemini API Key 使用 Nano Banana 3）'
-      : '本地免 Key 基础轮廓拆件（精细独立眨眼、瞳孔与口型拆件请配置 Gemini API Key 使用 Nano Banana 3）',
+      ? 'Auto-fitted to a full-body silhouette (local no-key mode supports head sway, breathing and hair physics; set an API key and use Nano Banana 3 for separate blink and open-mouth layers)'
+      : 'Local no-key silhouette decomposition (set an API key and use Nano Banana 3 for separate blink, pupil and mouth-shape layers)',
   };
 }

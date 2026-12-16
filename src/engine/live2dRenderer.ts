@@ -994,7 +994,7 @@ export class Live2DWebGLRenderer {
         y = by;
       }
 
-      // 6) Click Bounce ("ぴょん") global hop & elastic stretch
+      // 6) Click Bounce global hop & elastic stretch
       y = 0.98 + (y - 0.98) * bounceSquash + bounceY;
 
       out[i * 2] = x;

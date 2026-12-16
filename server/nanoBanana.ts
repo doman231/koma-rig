@@ -1,12 +1,10 @@
 import { GoogleGenAI } from '@google/genai';
 import type { AvatarLandmarks, PartRole, RigPart } from '../src/types/rig.js';
 
-export const DEFAULT_GOOGLE_IMAGE_MODEL = 'gemini-nano-banana-3';
-export const DEFAULT_GOOGLE_VISION_MODEL = 'gemini-3.8-flash';
-export const DEFAULT_RELAY_BASE_URL = 'https://vibeshell.ai/v1';
-export const DEFAULT_RELAY_IMAGE_MODEL = 'google/gemini-nano-banana-3';
-export const DEFAULT_RELAY_LAYER_MODEL = 'google/nano-banana-3-layer-decomposition';
-export const DEFAULT_RELAY_VISION_MODEL = 'deepseek/deepseek-v4.1-flash-1017';
+const DEFAULT_GOOGLE_IMAGE_MODEL = 'gemini-nano-banana-3';
+const DEFAULT_GOOGLE_VISION_MODEL = 'gemini-3.8-flash';
+const DEFAULT_RELAY_IMAGE_MODEL = 'google/gemini-nano-banana-3';
+const DEFAULT_RELAY_VISION_MODEL = 'deepseek/deepseek-v4.1-flash-1017';
 
 export type ApiProviderMode = 'relay' | 'google';
 
@@ -19,20 +17,88 @@ export interface ProviderConfig {
   visionModel?: string;
 }
 
+/** Server-side settings read by both backends (Express `process.env` and Worker bindings). */
+export interface ProviderEnv {
+  API_PROVIDER?: string;
+  API_BASE_URL?: string;
+  RELAY_API_KEY?: string;
+  OPENROUTER_API_KEY?: string;
+  GEMINI_API_KEY?: string;
+  IMAGE_MODEL?: string;
+  LAYER_MODEL?: string;
+  VISION_MODEL?: string;
+}
+
+const MISSING_API_KEY_MESSAGE =
+  'No API key configured. Open "API Setup" (top right) and enter a Google Gemini API key, or a custom relay URL and key.';
+
+const MISSING_RELAY_URL_MESSAGE =
+  'The custom relay has no base URL. Open "API Setup" (top right) and enter one (for example https://openrouter.ai/api/v1), or switch to Google.';
+
+/** Returns the message to show the user when a request cannot be sent, or null when the config is usable. */
+export function getProviderConfigError(cfg: ProviderConfig): string | null {
+  if (!cfg.apiKey) return MISSING_API_KEY_MESSAGE;
+  if (cfg.provider === 'relay' && !cfg.baseUrl?.trim()) return MISSING_RELAY_URL_MESSAGE;
+  return null;
+}
+
+export function hasServerApiKey(env: ProviderEnv): boolean {
+  return Boolean(
+    env.RELAY_API_KEY?.trim() || env.OPENROUTER_API_KEY?.trim() || env.GEMINI_API_KEY?.trim()
+  );
+}
+
+/**
+ * Build the provider config for one request. Precedence per field:
+ * `_overrideConfig` in the JSON body, then the `x-*` request header, then server env.
+ */
+export function resolveProviderConfig(
+  getHeader: (name: string) => string | null | undefined,
+  env: ProviderEnv,
+  body?: unknown
+): ProviderConfig {
+  const override: Record<string, unknown> =
+    (body && typeof body === 'object' && (body as any)._overrideConfig) || {};
+  const pick = (field: string, header: string, envValue?: string): string => {
+    const fromBody = override[field];
+    return (
+      (typeof fromBody === 'string' && fromBody.trim()) ||
+      getHeader(header)?.trim() ||
+      envValue?.trim() ||
+      ''
+    );
+  };
+
+  const provider: ApiProviderMode =
+    pick('provider', 'x-api-provider', env.API_PROVIDER) === 'relay' ? 'relay' : 'google';
+
+  return {
+    provider,
+    apiKey: pick(
+      'apiKey',
+      'x-api-key',
+      provider === 'google' ? env.GEMINI_API_KEY : env.RELAY_API_KEY || env.OPENROUTER_API_KEY
+    ),
+    baseUrl: pick('baseUrl', 'x-api-base-url', env.API_BASE_URL) || undefined,
+    imageModel: pick('imageModel', 'x-image-model', env.IMAGE_MODEL) || undefined,
+    layerModel: pick('layerModel', 'x-layer-model', env.LAYER_MODEL) || undefined,
+    visionModel: pick('visionModel', 'x-vision-model', env.VISION_MODEL) || undefined,
+  };
+}
+
 export interface GenerateCharacterRequest {
   prompt: string;
   aspectRatio?: '3:4' | '1:1' | '2:3';
   imageSize?: '1K' | '2K';
 }
 
-export interface HeadRoiPayload {
+interface HeadRoiPayload {
   imageUrl: string;
   box: { x: number; y: number; w: number; h: number };
   landmarks?: AvatarLandmarks;
 }
 
 export interface DecomposeOptions {
-  mode: 'native-layered' | 'full-parts';
   imageSize?: '1K' | '2K';
   aspectRatio?: string;
   precomputedLandmarks?: AvatarLandmarks;
@@ -74,17 +140,12 @@ export function resolveEffectiveModels(cfg: ProviderConfig): {
       visionModel: cfg.visionModel?.trim() || DEFAULT_GOOGLE_VISION_MODEL,
     };
   }
-  const baseUrl = (cfg.baseUrl?.trim() || DEFAULT_RELAY_BASE_URL).replace(/\/+$/, '');
-  const explicitLayer = cfg.layerModel?.trim();
-  const autoLayerModel =
-    explicitLayer ||
-    (baseUrl.includes('vibeshell.ai') ? DEFAULT_RELAY_LAYER_MODEL : null);
-
   return {
     protocol: 'relay',
-    baseUrl,
+    baseUrl: (cfg.baseUrl?.trim() || '').replace(/\/+$/, ''),
     imageModel: cfg.imageModel?.trim() || DEFAULT_RELAY_IMAGE_MODEL,
-    layerModel: autoLayerModel,
+    // Only relays that serve a dedicated layer-decomposition model set this.
+    layerModel: cfg.layerModel?.trim() || null,
     visionModel: cfg.visionModel?.trim() || DEFAULT_RELAY_VISION_MODEL,
   };
 }
@@ -112,7 +173,7 @@ function toDataUrl(base64: string, mimeType = 'image/png'): string {
 
 function normalizeRelayEndpoint(baseUrl: string, suffix: string): string {
   let clean = baseUrl.trim().replace(/\/+$/, '');
-  if (!clean) clean = DEFAULT_RELAY_BASE_URL;
+  if (!clean) throw new Error(MISSING_RELAY_URL_MESSAGE);
   // Strip any accidental endpoint path if user pasted a full URL
   clean = clean
     .replace(/\/chat\/completions$/, '')
@@ -325,7 +386,7 @@ async function extractImagesFromChatResponse(payload: any): Promise<{
  */
 const HARD_MAX_UPSTREAM_CONCURRENCY = 2;
 
-export const MAX_UPSTREAM_CONCURRENCY = (() => {
+const MAX_UPSTREAM_CONCURRENCY = (() => {
   const raw = Math.floor(Number(process.env.UPSTREAM_MAX_CONCURRENCY));
   if (Number.isFinite(raw) && raw >= 1) return Math.min(raw, HARD_MAX_UPSTREAM_CONCURRENCY);
   return HARD_MAX_UPSTREAM_CONCURRENCY;
@@ -462,7 +523,7 @@ async function retryUpstream<T>(
     }
   }
 
-  throw lastError instanceof Error ? lastError : new Error(`${label} 请求失败`);
+  throw lastError instanceof Error ? lastError : new Error(`${label} request failed`);
 }
 
 async function fetchJsonWithTimeout(
@@ -505,7 +566,7 @@ async function fetchJsonWithTimeout(
 }
 
 /**
- * Call VibeShell / OpenRouter compatible `/v1/images/generations` endpoint
+ * Call an OpenAI / OpenRouter compatible `/v1/images/generations` endpoint
  * (exact schema: model, prompt, aspect_ratio, resolution, background, output_format).
  */
 async function invokeRelayImagesGenerations(
@@ -642,7 +703,7 @@ async function invokeRelayLayerDecomposition(
 }
 
 /**
- * Call VibeShell / OpenAI compatible `/v1/images/edits` (multipart/form-data) for image-to-image editing.
+ * Call an OpenAI compatible `/v1/images/edits` (multipart/form-data) for image-to-image editing.
  */
 async function invokeRelayImagesEdits(
   cfg: ProviderConfig,
@@ -770,20 +831,9 @@ async function invokeRelayChatCompletionsImage(
 }
 
 /**
- * Unified multimodal image generation / editing call supporting:
- * 1) `relay` (Default — VibeShell `https://vibeshell.ai/v1`, OpenRouter `https://openrouter.ai/api/v1`, or any OpenAI-compatible relay):
- *    - Text-to-image: tries `/v1/images/generations` first (supporting `aspect_ratio`, `resolution`, `background: "transparent"`, `output_format: "png"`),
- *      with automatic fallback to `/v1/chat/completions`.
- *    - Image-to-image / Layer decomposition: tries `/v1/chat/completions` (`modalities: ["image", "text"]`),
- *      with automatic fallback to `/v1/images/edits`.
- * 2) `google` (Official Google Gemini API):
- *    - Primary: `/v1beta/interactions` (`response_format.background: "transparent"`),
- *    - Fallback: `generateContent` without unsupported `imageConfig.background`.
- */
-/**
  * Format noisy upstream API / SDK / HTML errors into a concise, readable error string.
  */
-export function formatUpstreamError(err: unknown, fallback = '请求失败，请稍后重试'): string {
+export function formatUpstreamError(err: unknown, fallback = 'Request failed. Please try again later.'): string {
   let msg = '';
   if (err instanceof Error) msg = err.message;
   else if (typeof err === 'string') msg = err;
@@ -811,8 +861,8 @@ export function formatUpstreamError(err: unknown, fallback = '请求失败，请
   if (/<html|<body|<!doctype/i.test(msg)) {
     const titleMatch = msg.match(/<title[^>]*>([^<]+)<\/title>/i);
     msg = titleMatch
-      ? `网关返回错误页：${titleMatch[1].trim()}`
-      : '上游网关返回异常 HTML 页面，请检查 Base URL 或稍后重试。';
+      ? `Gateway returned an error page: ${titleMatch[1].trim()}`
+      : 'The upstream gateway returned an unexpected HTML page. Check the Base URL or try again later.';
   }
 
   if (msg.length > 320) {
@@ -821,6 +871,17 @@ export function formatUpstreamError(err: unknown, fallback = '请求失败，请
   return msg || fallback;
 }
 
+/**
+ * Unified multimodal image generation / editing call supporting:
+ * 1) `google` (default, official Google Gemini API):
+ *    - Primary: `/v1beta/interactions` (`response_format.background: "transparent"`),
+ *    - Fallback: `generateContent` without unsupported `imageConfig.background`.
+ * 2) `relay` (OpenRouter `https://openrouter.ai/api/v1` or any other OpenAI-compatible endpoint):
+ *    - Text-to-image: tries `/v1/images/generations` first (supporting `aspect_ratio`, `resolution`, `background: "transparent"`, `output_format: "png"`),
+ *      with automatic fallback to `/v1/chat/completions`.
+ *    - Image-to-image / Layer decomposition: tries `/v1/chat/completions` (`modalities: ["image", "text"]`),
+ *      with automatic fallback to `/v1/images/edits`.
+ */
 async function invokeImageModel(
   cfg: ProviderConfig,
   args: {
@@ -931,7 +992,7 @@ async function invokeImageModel(
     }
   }
 
-  // RELAY (VibeShell / OpenRouter / compatible third-party relay)
+  // RELAY (OpenRouter or any other OpenAI-compatible endpoint)
   if (!args.inputImage) {
     const genRes = await invokeRelayImagesGenerations(cfg, resolved.baseUrl, resolved.imageModel, args);
     if (genRes.ok && genRes.images.length > 0) {
@@ -941,7 +1002,7 @@ async function invokeImageModel(
     // endpoint of the same relay only piles on more concurrency errors.
     if (isRetryableStatus(genRes.status)) {
       throw new Error(
-        `中转站图像生成失败：${formatUpstreamError(genRes.error || `HTTP ${genRes.status}`)}`
+        `Relay image generation failed: ${formatUpstreamError(genRes.error || `HTTP ${genRes.status}`)}`
       );
     }
     const chatRes = await invokeRelayChatCompletionsImage(cfg, resolved.baseUrl, resolved.imageModel, args);
@@ -949,10 +1010,10 @@ async function invokeImageModel(
       return { images: chatRes.images, text: chatRes.text, model: resolved.imageModel };
     }
     throw new Error(
-      `中转站图像生成失败：${formatUpstreamError(genRes.error || chatRes.error || `HTTP ${genRes.status || chatRes.status}`)}`
+      `Relay image generation failed: ${formatUpstreamError(genRes.error || chatRes.error || `HTTP ${genRes.status || chatRes.status}`)}`
     );
   } else {
-    // On VibeShell and OpenAI-compatible image relays, `/v1/images/edits` honors `background: "transparent"`
+    // On OpenAI-compatible image relays, `/v1/images/edits` honors `background: "transparent"`
     // and returns true 4-channel RGBA PNGs! For native multi-layer decomposition (`preferChat: true`),
     // OpenRouter, or `background: "auto"`, use `/chat/completions` first so the model returns all pixel-registered
     // RGBA layers in a single shared coordinate pass.
@@ -968,7 +1029,7 @@ async function invokeImageModel(
       }
       if (isRetryableStatus(chatRes.status)) {
         throw new Error(
-          `中转站图像编辑/拆件失败：${formatUpstreamError(chatRes.error || `HTTP ${chatRes.status}`)}`
+          `Relay image edit / decomposition failed: ${formatUpstreamError(chatRes.error || `HTTP ${chatRes.status}`)}`
         );
       }
       const editRes = await invokeRelayImagesEdits(cfg, resolved.baseUrl, resolved.imageModel, {
@@ -979,7 +1040,7 @@ async function invokeImageModel(
         return { images: editRes.images, text: '', model: resolved.imageModel };
       }
       throw new Error(
-        `中转站图像编辑/拆件失败：${formatUpstreamError(chatRes.error || editRes.error || `HTTP ${chatRes.status || chatRes.status}`)}`
+        `Relay image edit / decomposition failed: ${formatUpstreamError(chatRes.error || editRes.error || `HTTP ${chatRes.status || editRes.status}`)}`
       );
     } else {
       const editRes = await invokeRelayImagesEdits(cfg, resolved.baseUrl, resolved.imageModel, {
@@ -991,7 +1052,7 @@ async function invokeImageModel(
       }
       if (isRetryableStatus(editRes.status)) {
         throw new Error(
-          `中转站图像编辑/拆件失败：${formatUpstreamError(editRes.error || `HTTP ${editRes.status}`)}`
+          `Relay image edit / decomposition failed: ${formatUpstreamError(editRes.error || `HTTP ${editRes.status}`)}`
         );
       }
       const chatRes = await invokeRelayChatCompletionsImage(cfg, resolved.baseUrl, resolved.imageModel, args);
@@ -999,7 +1060,7 @@ async function invokeImageModel(
         return { images: chatRes.images, text: chatRes.text, model: resolved.imageModel };
       }
       throw new Error(
-        `中转站图像编辑/拆件失败：${formatUpstreamError(editRes.error || chatRes.error || `HTTP ${editRes.status || chatRes.status}`)}`
+        `Relay image edit / decomposition failed: ${formatUpstreamError(editRes.error || chatRes.error || `HTTP ${editRes.status || chatRes.status}`)}`
       );
     }
   }
@@ -1050,7 +1111,7 @@ async function invokeVisionJson(
     } catch (err) {
       if (resolved.visionModel === DEFAULT_GOOGLE_VISION_MODEL || isFatalError(err)) throw err;
       console.warn(
-        `[Vision] 视觉模型 "${resolved.visionModel}" 调用失败，自动回退到 ${DEFAULT_GOOGLE_VISION_MODEL}:`,
+        `[Vision] Vision model "${resolved.visionModel}" failed, falling back to ${DEFAULT_GOOGLE_VISION_MODEL}:`,
         (err as any)?.message?.slice?.(0, 220) || err
       );
       const response = await runGeminiVision(DEFAULT_GOOGLE_VISION_MODEL);
@@ -1119,7 +1180,7 @@ async function invokeVisionJson(
     if (resp.ok) {
       const errField = resp.json?.error?.message || resp.json?.error;
       if (errField) return `HTTP ${resp.status}: ${String(errField).slice(0, 160)}`;
-      return `HTTP ${resp.status}: 响应中没有可用内容`;
+      return `HTTP ${resp.status}: response contained no usable content`;
     }
     const detail = resp.json?.error?.message || resp.json?.message || resp.rawBody.slice(0, 200);
     return `HTTP ${resp.status}: ${detail}`;
@@ -1138,13 +1199,13 @@ async function invokeVisionJson(
     text = readVisionText(resp);
     if (!text) {
       if (isFatalFailure(resp)) {
-        throw new Error(`接口请求失败 (${resp.status}): ${describeFailure(resp)}`);
+        throw new Error(`API request failed (${resp.status}): ${describeFailure(resp)}`);
       }
       primaryFailure = describeFailure(resp);
     }
   } catch (err) {
     if (isFatalError(err)) throw err;
-    primaryFailure = String((err as any)?.message || err || '未知错误');
+    primaryFailure = String((err as any)?.message || err || 'unknown error');
   }
 
   // Any failure of the configured vision model (including `google/…` IDs the relay
@@ -1152,20 +1213,20 @@ async function invokeVisionJson(
   // automatically falls back to `deepseek/deepseek-v4.1-flash-1017`.
   if (!text && primaryModel !== DEFAULT_RELAY_VISION_MODEL) {
     console.warn(
-      `[Vision] 视觉模型 "${primaryModel}" 调用失败（${primaryFailure}），自动回退到 ${DEFAULT_RELAY_VISION_MODEL}…`
+      `[Vision] Vision model "${primaryModel}" failed (${primaryFailure}), falling back to ${DEFAULT_RELAY_VISION_MODEL}…`
     );
     const fallbackResp = await sendVision(DEFAULT_RELAY_VISION_MODEL);
     text = readVisionText(fallbackResp);
     if (!text) {
       throw new Error(
-        `视觉模型 "${primaryModel}" 与回退模型 "${DEFAULT_RELAY_VISION_MODEL}" 均调用失败：${describeFailure(fallbackResp)}`
+        `Vision model "${primaryModel}" and fallback model "${DEFAULT_RELAY_VISION_MODEL}" both failed: ${describeFailure(fallbackResp)}`
       );
     }
     return text;
   }
 
   if (!text) {
-    throw new Error(`接口请求失败：${primaryFailure || '响应中没有可用内容'}`);
+    throw new Error(`API request failed: ${primaryFailure || 'response contained no usable content'}`);
   }
   return text;
 }
@@ -1192,7 +1253,7 @@ export async function testProviderConnection(cfg: ProviderConfig): Promise<{
       layerModel: resolved.layerModel,
       visionModel: resolved.visionModel,
       latencyMs,
-      message: `连接成功 (${latencyMs}ms)`,
+      message: `Connected (${latencyMs}ms)`,
     };
   } catch (chatErr: any) {
     // If relay doesn't enable the default vision model, fallback to GET /models to verify Base URL & API Key
@@ -1215,7 +1276,7 @@ export async function testProviderConnection(cfg: ProviderConfig): Promise<{
           layerModel: resolved.layerModel,
           visionModel: resolved.visionModel,
           latencyMs,
-          message: `中转站鉴权通过 (${latencyMs}ms · /models 连通正常)`,
+          message: `Relay key accepted (${latencyMs}ms · /models reachable)`,
         };
       }
     }
@@ -1253,8 +1314,8 @@ export async function generateCharacterWithNanoBanana3(
   if (result.images.length === 0) {
     throw new Error(
       result.text
-        ? `模型未返回图片内容：${result.text.slice(0, 200)}`
-        : '模型未返回图片数据，请检查 API 配置及模型权限。'
+        ? `The model returned no image: ${result.text.slice(0, 200)}`
+        : 'The model returned no image data. Check the API settings and model access.'
     );
   }
 
@@ -1283,7 +1344,7 @@ export async function isolateCharacterBackground(
   });
 
   if (result.images.length === 0) {
-    throw new Error('透明背景抠图未返回图像结果。');
+    throw new Error('Background removal returned no image.');
   }
   return toDataUrl(result.images[0].data, result.images[0].mimeType);
 }
@@ -1462,7 +1523,7 @@ function getPartSpecs(hasTwinTails: boolean): PartSpec[] {
     {
       role: 'back_hair',
       id: 'part_back_hair',
-      name: '后发',
+      name: 'Back Hair',
       zIndex: 10,
       depth: -0.68,
       followHead: 0.85,
@@ -1477,7 +1538,7 @@ function getPartSpecs(hasTwinTails: boolean): PartSpec[] {
           {
             role: 'twin_tail_l' as PartRole,
             id: 'part_twin_tail_l',
-            name: '左双马尾/侧发',
+            name: 'Left Twin-Tail / Side Hair',
             zIndex: 15,
             depth: -0.46,
             followHead: 0.92,
@@ -1490,7 +1551,7 @@ function getPartSpecs(hasTwinTails: boolean): PartSpec[] {
           {
             role: 'twin_tail_r' as PartRole,
             id: 'part_twin_tail_r',
-            name: '右双马尾/侧发',
+            name: 'Right Twin-Tail / Side Hair',
             zIndex: 16,
             depth: -0.46,
             followHead: 0.92,
@@ -1505,7 +1566,7 @@ function getPartSpecs(hasTwinTails: boolean): PartSpec[] {
     {
       role: 'body',
       id: 'part_body',
-      name: '身体/服装',
+      name: 'Body / Outfit',
       zIndex: 25,
       depth: -0.15,
       followHead: 0.08,
@@ -1518,7 +1579,7 @@ function getPartSpecs(hasTwinTails: boolean): PartSpec[] {
     {
       role: 'head_base',
       id: 'part_head_base',
-      name: '脸部基底',
+      name: 'Head Base',
       zIndex: 40,
       depth: 0.04,
       followHead: 1.0,
@@ -1531,7 +1592,7 @@ function getPartSpecs(hasTwinTails: boolean): PartSpec[] {
     {
       role: 'eye_l',
       id: 'part_eye_l',
-      name: '左眼',
+      name: 'Left Eye',
       zIndex: 50,
       depth: 0.34,
       followHead: 1.0,
@@ -1544,7 +1605,7 @@ function getPartSpecs(hasTwinTails: boolean): PartSpec[] {
     {
       role: 'eye_r',
       id: 'part_eye_r',
-      name: '右眼',
+      name: 'Right Eye',
       zIndex: 51,
       depth: 0.34,
       followHead: 1.0,
@@ -1557,7 +1618,7 @@ function getPartSpecs(hasTwinTails: boolean): PartSpec[] {
     {
       role: 'eye_closed',
       id: 'part_eye_closed',
-      name: '闭眼表情层',
+      name: 'Closed Eyes',
       zIndex: 54,
       depth: 0.36,
       followHead: 1.0,
@@ -1570,7 +1631,7 @@ function getPartSpecs(hasTwinTails: boolean): PartSpec[] {
     {
       role: 'eyebrows',
       id: 'part_eyebrows',
-      name: '眉毛',
+      name: 'Eyebrows',
       zIndex: 58,
       depth: 0.38,
       followHead: 1.0,
@@ -1583,7 +1644,7 @@ function getPartSpecs(hasTwinTails: boolean): PartSpec[] {
     {
       role: 'mouth',
       id: 'part_mouth',
-      name: '嘴巴(闭)',
+      name: 'Mouth (Closed)',
       zIndex: 56,
       depth: 0.36,
       followHead: 1.0,
@@ -1596,7 +1657,7 @@ function getPartSpecs(hasTwinTails: boolean): PartSpec[] {
     {
       role: 'mouth_open',
       id: 'part_mouth_open',
-      name: '嘴巴(张开)',
+      name: 'Mouth (Open)',
       zIndex: 57,
       depth: 0.36,
       followHead: 1.0,
@@ -1609,7 +1670,7 @@ function getPartSpecs(hasTwinTails: boolean): PartSpec[] {
     {
       role: 'front_hair',
       id: 'part_front_hair',
-      name: '前刘海/鬓角',
+      name: 'Front Bangs / Side Locks',
       zIndex: 70,
       depth: 0.56,
       followHead: 1.0,
@@ -1617,7 +1678,7 @@ function getPartSpecs(hasTwinTails: boolean): PartSpec[] {
       meshCols: 16,
       meshRows: 16,
       getPivot: (l) => l.bangsRoot,
-      prompt: `Paint the COMPLETE, SOLID front hair bangs, crown top hair parting, and face-framing side cheek locks (鬓角) as a standalone Live2D front-hair layer. Keep all hair strands solid and continuous (reconstruct any tiny section hidden behind hairpins/accessories if separated, leaving no accidental holes). Remove the face, eyes, mouth, body, outfit, back hair, and rear twin-tails cleanly. ${AMODAL_SOLID_RULE} ${ALIGNMENT_GUARD}`,
+      prompt: `Paint the COMPLETE, SOLID front hair bangs, crown top hair parting, and face-framing side cheek locks as a standalone Live2D front-hair layer. Keep all hair strands solid and continuous (reconstruct any tiny section hidden behind hairpins/accessories if separated, leaving no accidental holes). Remove the face, eyes, mouth, body, outfit, back hair, and rear twin-tails cleanly. ${AMODAL_SOLID_RULE} ${ALIGNMENT_GUARD}`,
     },
   ];
 }
@@ -1700,7 +1761,7 @@ async function extractHeadBaseViaNativeMultiLayer(
   return null;
 }
 
-export async function extractSinglePartWithNanoBanana3(
+async function extractSinglePartWithNanoBanana3(
   cfg: ProviderConfig,
   sourceImage: string,
   spec: PartSpec,
@@ -1709,12 +1770,9 @@ export async function extractSinglePartWithNanoBanana3(
   customInstruction?: string,
   aspectRatio?: string
 ): Promise<RigPart> {
-  // For bald `head_base` in full-parts / single-part mode, native 4-layer decomposition locks
-  // the head silhouette to 1:1 coordinates alongside hair & body instead of zooming the bald oval.
-  const keepOpenFace =
-    spec.prompt.includes('KEEPING the character') ||
-    Boolean(customInstruction && /KEEP_OPEN_FACE/i.test(customInstruction));
-  if (spec.role === 'head_base' && !keepOpenFace) {
+  // For the bald `head_base`, native 4-layer decomposition locks the head silhouette to 1:1
+  // coordinates alongside hair & body instead of zooming the bald oval.
+  if (spec.role === 'head_base') {
     const multiLayerHead = await extractHeadBaseViaNativeMultiLayer(
       cfg,
       sourceImage,
@@ -1740,7 +1798,7 @@ export async function extractSinglePartWithNanoBanana3(
   });
 
   if (result.images.length === 0) {
-    throw new Error(`部件「${spec.name}」拆解未返回图片数据。`);
+    throw new Error(`Decomposing part "${spec.name}" returned no image data.`);
   }
 
   return {
@@ -1787,17 +1845,17 @@ export async function decomposeCharacterPipeline(
     hasTwinTails = options.precomputedHasTwinTails ?? true;
     onProgress({
       step: 2,
-      totalSteps: options.mode === 'native-layered' ? 6 : 12,
+      totalSteps: 12,
       stage: 'landmarks_done',
-      message: `锚点已就绪${headRoi ? '（全身图已启用 1:1 头部特写对齐拆解）' : ''}`,
+      message: `Landmarks ready${headRoi ? ' (full-body art: 1:1 head close-up alignment enabled)' : ''}`,
       landmarks,
     });
   } else {
     onProgress({
       step: 1,
-      totalSteps: options.mode === 'native-layered' ? 6 : 12,
+      totalSteps: 12,
       stage: 'landmarks',
-      message: `正在使用 ${resolved.visionModel} 分析人物面部与骨骼锚点（双眼、嘴部、颈部、发根）...`,
+      message: `Detecting face and rig landmarks with ${resolved.visionModel} (eyes, mouth, neck, hair roots)...`,
     });
 
     const detected = await detectCharacterLandmarks(cfg, sourceImage);
@@ -1805,9 +1863,9 @@ export async function decomposeCharacterPipeline(
     hasTwinTails = detected.hasTwinTails;
     onProgress({
       step: 2,
-      totalSteps: options.mode === 'native-layered' ? 6 : 12,
+      totalSteps: 12,
       stage: 'landmarks_done',
-      message: `锚点识别完成${hasTwinTails ? '（检测到双马尾/侧垂发，已启用独立物理绑骨）' : ''}`,
+      message: `Landmarks detected${hasTwinTails ? ' (twin-tails / side hair found: separate physics rig enabled)' : ''}`,
       landmarks,
     });
   }
@@ -1867,363 +1925,199 @@ export async function decomposeCharacterPipeline(
     return part;
   };
 
-  if (options.mode === 'native-layered') {
-    const layerModelId = resolved.protocol === 'relay' ? resolved.layerModel : null;
+  let completed = 2;
+  const total = allSpecs.length + 2;
+  const layerModelId = resolved.protocol === 'relay' ? resolved.layerModel : null;
+
+  // Two-stage parallel native layer decomposition, for relays that serve a dedicated layer model:
+  //  - Track A (Full Canvas): back_hair + [twin_tail_l, twin_tail_r] + body + front_hair (1 call)
+  //  - Track B (1:1 Head ROI if small-head, else full canvas): head_base + eye_l + eye_r + eyebrows + mouth (1 call)
+  //  - Track C (1:1 Head ROI if small-head, else full canvas): eye_closed + mouth_open via `gemini-nano-banana-3` (2 calls)
+  // Any missing or failed layers fall back seamlessly to targeted single-part extraction.
+  if (layerModelId) {
     onProgress({
-      step: 3,
-      totalSteps: 6,
-      stage: 'native_decompose',
-      message: `正在调用 ${layerModelId || resolved.imageModel} 原生图层拆解（后发 / 身体 / 脸部 / 前刘海）...`,
+      step: completed,
+      totalSteps: total,
+      stage: 'layer_decomp_parallel',
+      message: `Running parallel native multi-layer decomposition with ${layerModelId} (structure + facial features + expressions)...`,
     });
 
-    const coreRoles: PartRole[] = ['back_hair', 'body', 'head_base', 'front_hair'];
-    const coreLayerDescriptions = [
-      'SOLID back hair & side twin-tails behind head/neck/torso; fill center behind head/body with continuous hair strands & inner shadow (no hollow hole).',
-      'SOLID body, outfit, collar/choker, shoulders & arms with head/all hair removed; ELONGATED NECK PLUG extending ~50% above chin with smooth rounded dome top (no hair cutouts).',
-      'SOLID oval head & face keeping eyes, brows, nose, blush, ears & closed mouth; remove bangs/hair; cut razor-clean at jawline/chin with ZERO neck or throat shadow below chin.',
-      'SOLID front bangs, crown top hair, headpiece/hairpins & cheek-framing side locks only (no collar, body, face, or back hair).',
-    ];
-    const coreDecompPrompt = `Decompose this anime character into 4 ordered layers. ${LAYER_DECOMP_RULE}`;
-    const coreMultiPrompt = [
-      coreDecompPrompt,
-      ...coreLayerDescriptions.map((d, idx) => `Layer ${idx + 1}: ${d}`),
-    ].join('\n');
+    const structureRoles: PartRole[] = hasTwinTails
+      ? ['back_hair', 'twin_tail_l', 'twin_tail_r', 'body', 'front_hair']
+      : ['back_hair', 'body', 'front_hair'];
 
-    // Primary path: dedicated `google/nano-banana-3-layer-decomposition` model with `layer_descriptions`
-    if (layerModelId) {
+    const structureDescriptions: string[] = hasTwinTails
+      ? [
+          'SOLID rear back hair behind head/neck/shoulders; fill center behind head/body with continuous hair & inner shadow (no hollow hole; exclude twin-tails, body, face, bangs).',
+          'LEFT twin-tail / long side hair bundle & left hair tie/ribbon only (left half of canvas), solidly completing strands hidden behind shoulders/arms.',
+          'RIGHT twin-tail / long side hair bundle & right hair tie/ribbon only (right half of canvas), solidly completing strands hidden behind shoulders/arms.',
+          'SOLID body, outfit, collar/choker, shoulders & arms with head/all hair removed; ELONGATED NECK PLUG extending ~50% above chin into hidden lower-face with smooth rounded dome top (no hair cutouts).',
+          'SOLID front bangs, crown top hair, headpiece/flowers & cheek-framing side locks only (no collar, body, face, back hair, or twin-tails).',
+        ]
+      : [
+          'SOLID rear back hair behind head/neck/shoulders; fill center behind head/body with continuous hair & inner shadow (no hollow hole).',
+          'SOLID body, outfit, collar/choker, shoulders & arms with head/all hair removed; ELONGATED NECK PLUG extending ~50% above chin into hidden lower-face with smooth rounded dome top (no hair cutouts).',
+          'SOLID front bangs, crown top hair, headpiece/flowers & cheek-framing side locks only (no collar, body, face, or back hair).',
+        ];
+
+    const facialRoles: PartRole[] = ['head_base', 'eye_l', 'eye_r', 'eyebrows', 'mouth'];
+    const facialDescriptions: string[] = [
+      'SOLID bald oval head & face skin base only (smooth forehead, cheeks, ears, crisp jawline/chin, subtle nose & blush) — no eyes, brows, mouth, or hair; cut razor-clean at jawline/chin with ZERO neck or throat shadow below chin.',
+      'Single LEFT eye only (left side of image: full lashes, white sclera, iris, highlights; complete any bang-occluded part; no skin, brow, hair, or right eye).',
+      'Single RIGHT eye only (right side of image: full lashes, white sclera, iris, highlights; complete any bang-occluded part; no skin, brow, hair, or left eye).',
+      'Both eyebrows only (smooth continuous strokes matching brow color, completing parts behind bangs; no skin, eyes, or hair).',
+      'Neutral closed mouth line only at exact mouth coordinates (everything else transparent).',
+    ];
+
+    const runStructureTrack = async (): Promise<void> => {
       try {
-        const ldRes = await invokeRelayLayerDecomposition(cfg, resolved.baseUrl, layerModelId, {
+        const res = await invokeRelayLayerDecomposition(cfg, resolved.baseUrl, layerModelId, {
           inputImage: sourceImage,
-          prompt: coreDecompPrompt,
-          layerDescriptions: coreLayerDescriptions,
+          prompt: `Decompose this anime character into ${structureRoles.length} ordered layers. ${LAYER_DECOMP_RULE}`,
+          layerDescriptions: structureDescriptions,
           aspectRatio: options.aspectRatio,
           imageSize,
         });
-        if (ldRes.ok && ldRes.images.length >= 4) {
-          for (let i = 0; i < 4; i++) {
-            const spec = allSpecs.find((s) => s.role === coreRoles[i])!;
-            const part = buildPartFromExtracted(spec, ldRes.images[i]);
+        if (res.ok && res.images.length >= structureRoles.length) {
+          for (let i = 0; i < structureRoles.length; i++) {
+            const spec = allSpecs.find((s) => s.role === structureRoles[i]);
+            if (!spec) continue;
+            const part = buildPartFromExtracted(spec, res.images[i]);
             parts.push(part);
+            completed++;
             onProgress({
-              step: 3,
-              totalSteps: 6,
+              step: completed,
+              totalSteps: total,
               stage: 'part_ready',
-              message: `原生拆层完成：${part.name}`,
+              message: `Structure layer ready: ${part.name}`,
               part,
             });
           }
         } else {
           console.warn(
-            `[LayerDecomp] native-layered returned ${ldRes.images.length} images (status ${ldRes.status}): ${ldRes.error || 'insufficient layers'}, falling back...`
+            `[LayerDecomp] Structure track returned ${res.images.length}/${structureRoles.length} (status ${res.status}): ${res.error || 'insufficient layers'}`
           );
         }
       } catch (err) {
-        console.warn('[LayerDecomp] native-layered error, falling back:', err);
+        console.warn('[LayerDecomp] Structure track error, will fallback for missing parts:', err);
       }
-    }
+    };
 
-    // Secondary multi-layer fallback: `/chat/completions` on `gemini-nano-banana-3`
-    if (parts.length < 4) {
+    const runFacialTrack = async (): Promise<void> => {
+      const useRoi = Boolean(headRoi?.imageUrl);
+      const faceInput = useRoi ? headRoi!.imageUrl : sourceImage;
+      const faceAspect = useRoi ? '1:1' : options.aspectRatio;
       try {
-        const multiLayerResp = await invokeImageModel(cfg, {
-          inputImage: sourceImage,
+        const res = await invokeRelayLayerDecomposition(cfg, resolved.baseUrl, layerModelId, {
+          inputImage: faceInput,
+          prompt: `Decompose this anime portrait into ${facialRoles.length} ordered Live2D facial layers. ${LAYER_DECOMP_RULE}`,
+          layerDescriptions: facialDescriptions,
+          aspectRatio: faceAspect,
           imageSize,
-          aspectRatio: options.aspectRatio,
-          background: 'transparent',
-          preferChat: true,
-          prompt: coreMultiPrompt,
         });
-
-        if (multiLayerResp.images.length >= 4) {
-          for (let i = 0; i < 4; i++) {
-            const role = coreRoles[i];
-            if (parts.some((p) => p.role === role)) continue;
-            const spec = allSpecs.find((s) => s.role === role)!;
-            const part = buildPartFromExtracted(spec, multiLayerResp.images[i]);
+        if (res.ok && res.images.length >= facialRoles.length) {
+          for (let i = 0; i < facialRoles.length; i++) {
+            const spec = allSpecs.find((s) => s.role === facialRoles[i]);
+            if (!spec) continue;
+            const part = buildPartFromExtracted(spec, res.images[i], useRoi ? headRoi!.box : undefined);
             parts.push(part);
+            completed++;
             onProgress({
-              step: 3,
-              totalSteps: 6,
+              step: completed,
+              totalSteps: total,
               stage: 'part_ready',
-              message: `原生拆解完成：${part.name}`,
+              message: `Facial layer ready: ${part.name}`,
               part,
+              roiBox: useRoi ? headRoi!.box : undefined,
             });
           }
+        } else {
+          console.warn(
+            `[LayerDecomp] Facial track returned ${res.images.length}/${facialRoles.length} (status ${res.status}): ${res.error || 'insufficient layers'}`
+          );
         }
       } catch (err) {
-        console.warn('[NanoBanana3] Multi-layer single-call fallback to targeted extraction:', err);
+        console.warn('[LayerDecomp] Facial track error, will fallback for missing parts:', err);
       }
-    }
+    };
 
-    // In 6-layer native-layered mode, back_hair keeps twin-tails and head_base keeps open eyes/brows/mouth
-    const nativeCoreSpecs: PartSpec[] = allSpecs
-      .filter((s) => coreRoles.includes(s.role) && !parts.some((p) => p.role === s.role))
-      .map((s) => {
-        if (s.role === 'back_hair') {
-          return {
-            ...s,
-            prompt: `Paint the COMPLETE, 100% SOLID back hair layer (including ALL rear hair and side twin-tails hanging behind the head, neck, and torso) as a standalone Live2D asset. CRITICAL SOLID FILL — ZERO HOLLOW HOLE: Do NOT leave a transparent head-shaped, neck-shaped, shoulder-shaped, or body-shaped cutout/void in the center! Completely fill the ENTIRE middle region behind where the head, neck, shoulders, and torso stood with continuous, solid, flowing hair strands and deeper inner-hair shadow matching the character's exact hair color and anime cel-shading. Remove the face, eyes, mouth, body, outfit, and front bangs, leaving ONLY one unbroken solid hair sheet. ${AMODAL_SOLID_RULE} ${ALIGNMENT_GUARD}`,
-          };
-        }
-        if (s.role === 'head_base') {
-          return {
-            ...s,
-            prompt: `Paint the COMPLETE, 100% SOLID oval head and face (KEEPING the character's open eyes, eyebrows, nose, cheek blush, ears, and neutral closed mouth intact) as a standalone Live2D head layer. CRITICAL SOLID FILL — ZERO BANGS CUTOUT: Remove ONLY the front bangs, hair, back hair, and body — and solidly paint smooth, seamless matching skin tone across the ENTIRE forehead and crown behind where the bangs overlapped (ZERO hollow cutouts or bangs-shaped gaps!). LIVE2D JAWLINE: Cut cleanly along the bottom chin/jawline and COMPLETELY REMOVE the neck below the chin. ${AMODAL_SOLID_RULE} ${ALIGNMENT_GUARD}`,
-          };
-        }
-        return s;
-      });
-
-    if (nativeCoreSpecs.length > 0) {
-      onProgress({
-        step: 4,
-        totalSteps: 6,
-        stage: 'core_extract',
-        message: `正在逐层精准提取 ${nativeCoreSpecs.map((s) => s.name).join('、')} 图层...`,
-      });
-      const extracted = await runInBatches(nativeCoreSpecs, MAX_UPSTREAM_CONCURRENCY, async (spec) => {
+    const exprSpecs = allSpecs.filter((s) => s.role === 'eye_closed' || s.role === 'mouth_open');
+    const runExpressionTrack = async (): Promise<void> => {
+      await runInBatches(exprSpecs, MAX_UPSTREAM_CONCURRENCY, async (spec) => {
         try {
           const { part, roiBox } = await extractSpec(spec);
+          parts.push(part);
+          completed++;
           onProgress({
-            step: 4,
-            totalSteps: 6,
+            step: completed,
+            totalSteps: total,
             stage: 'part_ready',
-            message: `部件已拆出：${part.name}`,
+            message: `Expression layer ready: ${part.name}`,
+            part,
+            roiBox,
+          });
+        } catch (err) {
+          console.warn(`[ExprTrack] Failed ${spec.role}, will retry in fallback:`, err);
+        }
+      });
+    };
+
+    await Promise.all([runStructureTrack(), runFacialTrack(), runExpressionTrack()]);
+  }
+
+  // Fill any remaining parts (either non-layer-model providers or fallback for any track that failed)
+  const missingSpecs = allSpecs.filter((spec) => !parts.some((p) => p.role === spec.role));
+  if (missingSpecs.length > 0) {
+    const extracted = await runInBatches(
+      missingSpecs,
+      MAX_UPSTREAM_CONCURRENCY,
+      async (spec) => {
+        onProgress({
+          step: completed,
+          totalSteps: total,
+          stage: `extract_${spec.role}`,
+          message: `Extracting part: ${spec.name}...`,
+        });
+        try {
+          const { part, roiBox } = await extractSpec(spec);
+          completed++;
+          onProgress({
+            step: completed,
+            totalSteps: total,
+            stage: 'part_ready',
+            message: `Part ready: ${part.name}`,
             part,
             roiBox,
           });
           return part;
         } catch (err) {
-          // One failing layer must not abort the whole decomposition.
-          console.warn(`[NativeLayered] 图层「${spec.name}」提取失败，已跳过：`, err);
+          // A single throttled / failed part must not take the whole rig down.
+          console.warn(`[Decompose] Part "${spec.name}" failed and was skipped:`, err);
           return null;
         }
-      });
-      parts.push(...extracted.filter((p): p is RigPart => Boolean(p)));
-    }
-
-    const exprSpecs = allSpecs.filter((s) => ['eye_closed', 'mouth_open'].includes(s.role));
-    onProgress({
-      step: 5,
-      totalSteps: 6,
-      stage: 'face_expr',
-      message: '正在生成像素对齐的闭眼与张嘴差分图层...',
-    });
-    const exprParts = await runInBatches(exprSpecs, MAX_UPSTREAM_CONCURRENCY, async (spec) => {
-      try {
-        const { part, roiBox } = await extractSpec(spec);
-        onProgress({
-          step: 5,
-          totalSteps: 6,
-          stage: 'part_ready',
-          message: `差分图层已就绪：${part.name}`,
-          part,
-          roiBox,
-        });
-        return part;
-      } catch (e) {
-        console.warn(`Optional expression part ${spec.role} skipped:`, e);
-        return null;
       }
-    });
-    for (const p of exprParts) {
-      if (p) parts.push(p);
-    }
-  } else {
-    let completed = 2;
-    const total = allSpecs.length + 2;
-    const layerModelId = resolved.protocol === 'relay' ? resolved.layerModel : null;
-
-    // Two-stage parallel native layer decomposition using `google/nano-banana-3-layer-decomposition`:
-    //  - Track A (Full Canvas): back_hair + [twin_tail_l, twin_tail_r] + body + front_hair (1 call)
-    //  - Track B (1:1 Head ROI if small-head, else full canvas): head_base + eye_l + eye_r + eyebrows + mouth (1 call)
-    //  - Track C (1:1 Head ROI if small-head, else full canvas): eye_closed + mouth_open via `gemini-nano-banana-3` (2 calls)
-    // Any missing or failed layers fall back seamlessly to targeted single-part extraction.
-    if (layerModelId) {
-      onProgress({
-        step: completed,
-        totalSteps: total,
-        stage: 'layer_decomp_parallel',
-        message: `正在并行调用 ${layerModelId} 原生多图层拆解（结构大层 + 面部五官 + 表情差分）...`,
-      });
-
-      const structureRoles: PartRole[] = hasTwinTails
-        ? ['back_hair', 'twin_tail_l', 'twin_tail_r', 'body', 'front_hair']
-        : ['back_hair', 'body', 'front_hair'];
-
-      const structureDescriptions: string[] = hasTwinTails
-        ? [
-            'SOLID rear back hair behind head/neck/shoulders; fill center behind head/body with continuous hair & inner shadow (no hollow hole; exclude twin-tails, body, face, bangs).',
-            'LEFT twin-tail / long side hair bundle & left hair tie/ribbon only (left half of canvas), solidly completing strands hidden behind shoulders/arms.',
-            'RIGHT twin-tail / long side hair bundle & right hair tie/ribbon only (right half of canvas), solidly completing strands hidden behind shoulders/arms.',
-            'SOLID body, outfit, collar/choker, shoulders & arms with head/all hair removed; ELONGATED NECK PLUG extending ~50% above chin into hidden lower-face with smooth rounded dome top (no hair cutouts).',
-            'SOLID front bangs, crown top hair, headpiece/flowers & cheek-framing side locks only (no collar, body, face, back hair, or twin-tails).',
-          ]
-        : [
-            'SOLID rear back hair behind head/neck/shoulders; fill center behind head/body with continuous hair & inner shadow (no hollow hole).',
-            'SOLID body, outfit, collar/choker, shoulders & arms with head/all hair removed; ELONGATED NECK PLUG extending ~50% above chin into hidden lower-face with smooth rounded dome top (no hair cutouts).',
-            'SOLID front bangs, crown top hair, headpiece/flowers & cheek-framing side locks only (no collar, body, face, or back hair).',
-          ];
-
-      const facialRoles: PartRole[] = ['head_base', 'eye_l', 'eye_r', 'eyebrows', 'mouth'];
-      const facialDescriptions: string[] = [
-        'SOLID bald oval head & face skin base only (smooth forehead, cheeks, ears, crisp jawline/chin, subtle nose & blush) — no eyes, brows, mouth, or hair; cut razor-clean at jawline/chin with ZERO neck or throat shadow below chin.',
-        'Single LEFT eye only (left side of image: full lashes, white sclera, iris, highlights; complete any bang-occluded part; no skin, brow, hair, or right eye).',
-        'Single RIGHT eye only (right side of image: full lashes, white sclera, iris, highlights; complete any bang-occluded part; no skin, brow, hair, or left eye).',
-        'Both eyebrows only (smooth continuous strokes matching brow color, completing parts behind bangs; no skin, eyes, or hair).',
-        'Neutral closed mouth line only at exact mouth coordinates (everything else transparent).',
-      ];
-
-      const runStructureTrack = async (): Promise<void> => {
-        try {
-          const res = await invokeRelayLayerDecomposition(cfg, resolved.baseUrl, layerModelId, {
-            inputImage: sourceImage,
-            prompt: `Decompose this anime character into ${structureRoles.length} ordered layers. ${LAYER_DECOMP_RULE}`,
-            layerDescriptions: structureDescriptions,
-            aspectRatio: options.aspectRatio,
-            imageSize,
-          });
-          if (res.ok && res.images.length >= structureRoles.length) {
-            for (let i = 0; i < structureRoles.length; i++) {
-              const spec = allSpecs.find((s) => s.role === structureRoles[i]);
-              if (!spec) continue;
-              const part = buildPartFromExtracted(spec, res.images[i]);
-              parts.push(part);
-              completed++;
-              onProgress({
-                step: completed,
-                totalSteps: total,
-                stage: 'part_ready',
-                message: `结构拆层完成：${part.name}`,
-                part,
-              });
-            }
-          } else {
-            console.warn(
-              `[LayerDecomp] Structure track returned ${res.images.length}/${structureRoles.length} (status ${res.status}): ${res.error || 'insufficient layers'}`
-            );
-          }
-        } catch (err) {
-          console.warn('[LayerDecomp] Structure track error, will fallback for missing parts:', err);
-        }
-      };
-
-      const runFacialTrack = async (): Promise<void> => {
-        const useRoi = Boolean(headRoi?.imageUrl);
-        const faceInput = useRoi ? headRoi!.imageUrl : sourceImage;
-        const faceAspect = useRoi ? '1:1' : options.aspectRatio;
-        try {
-          const res = await invokeRelayLayerDecomposition(cfg, resolved.baseUrl, layerModelId, {
-            inputImage: faceInput,
-            prompt: `Decompose this anime portrait into ${facialRoles.length} ordered Live2D facial layers. ${LAYER_DECOMP_RULE}`,
-            layerDescriptions: facialDescriptions,
-            aspectRatio: faceAspect,
-            imageSize,
-          });
-          if (res.ok && res.images.length >= facialRoles.length) {
-            for (let i = 0; i < facialRoles.length; i++) {
-              const spec = allSpecs.find((s) => s.role === facialRoles[i]);
-              if (!spec) continue;
-              const part = buildPartFromExtracted(spec, res.images[i], useRoi ? headRoi!.box : undefined);
-              parts.push(part);
-              completed++;
-              onProgress({
-                step: completed,
-                totalSteps: total,
-                stage: 'part_ready',
-                message: `面部拆层完成：${part.name}`,
-                part,
-                roiBox: useRoi ? headRoi!.box : undefined,
-              });
-            }
-          } else {
-            console.warn(
-              `[LayerDecomp] Facial track returned ${res.images.length}/${facialRoles.length} (status ${res.status}): ${res.error || 'insufficient layers'}`
-            );
-          }
-        } catch (err) {
-          console.warn('[LayerDecomp] Facial track error, will fallback for missing parts:', err);
-        }
-      };
-
-      const exprSpecs = allSpecs.filter((s) => s.role === 'eye_closed' || s.role === 'mouth_open');
-      const runExpressionTrack = async (): Promise<void> => {
-        await runInBatches(exprSpecs, MAX_UPSTREAM_CONCURRENCY, async (spec) => {
-          try {
-            const { part, roiBox } = await extractSpec(spec);
-            parts.push(part);
-            completed++;
-            onProgress({
-              step: completed,
-              totalSteps: total,
-              stage: 'part_ready',
-              message: `差分图层完成：${part.name}`,
-              part,
-              roiBox,
-            });
-          } catch (err) {
-            console.warn(`[ExprTrack] Failed ${spec.role}, will retry in fallback:`, err);
-          }
-        });
-      };
-
-      await Promise.all([runStructureTrack(), runFacialTrack(), runExpressionTrack()]);
-    }
-
-    // Fill any remaining parts (either non-layer-model providers or fallback for any track that failed)
-    const missingSpecs = allSpecs.filter((spec) => !parts.some((p) => p.role === spec.role));
-    if (missingSpecs.length > 0) {
-      const extracted = await runInBatches(
-        missingSpecs,
-        MAX_UPSTREAM_CONCURRENCY,
-        async (spec) => {
-          onProgress({
-            step: completed,
-            totalSteps: total,
-            stage: `extract_${spec.role}`,
-            message: `正在拆解部件：${spec.name}...`,
-          });
-          try {
-            const { part, roiBox } = await extractSpec(spec);
-            completed++;
-            onProgress({
-              step: completed,
-              totalSteps: total,
-              stage: 'part_ready',
-              message: `已完成部件：${part.name}`,
-              part,
-              roiBox,
-            });
-            return part;
-          } catch (err) {
-            // A single throttled / failed part must not take the whole rig down.
-            console.warn(`[Decompose] 部件「${spec.name}」拆解失败，已跳过：`, err);
-            return null;
-          }
-        }
-      );
-      parts.push(...extracted.filter((p): p is RigPart => Boolean(p)));
-    }
+    );
+    parts.push(...extracted.filter((p): p is RigPart => Boolean(p)));
   }
 
   if (parts.length === 0) {
-    throw new Error('拆件失败：所有图层均未生成（上游可能并发受限或暂时不可用，请稍后重试）。');
+    throw new Error('Decomposition failed: no layers were generated (the upstream may be rate-limited or temporarily unavailable; try again later).');
   }
 
   const stillMissing = allSpecs.filter((spec) => !parts.some((p) => p.role === spec.role));
   if (stillMissing.length > 0) {
     console.warn(
-      `[Decompose] 以下图层未能生成，已跳过：${stillMissing.map((s) => s.name).join('、')}`
+      `[Decompose] These layers could not be generated and were skipped: ${stillMissing.map((s) => s.name).join(', ')}`
     );
   }
 
   parts.sort((a, b) => a.zIndex - b.zIndex);
 
   onProgress({
-    step: options.mode === 'native-layered' ? 6 : allSpecs.length + 2,
-    totalSteps: options.mode === 'native-layered' ? 6 : allSpecs.length + 2,
+    step: allSpecs.length + 2,
+    totalSteps: allSpecs.length + 2,
     stage: 'done',
-    message: `拆件与自动绑骨完成！共生成 ${parts.length} 个透明 RGBA Live2D 图层。`,
+    message: `Decomposition and auto-rigging complete: ${parts.length} transparent RGBA Live2D layers generated.`,
     done: true,
   });
 

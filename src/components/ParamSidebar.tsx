@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { RotateCcw, Sliders, Wind, Smile, X } from 'lucide-react';
 import type { RigParams } from '../types/rig';
-import { useI18n } from '../i18n/I18nContext';
+import { useI18n } from '../i18n';
 
 interface ParamSidebarProps {
   params: RigParams;

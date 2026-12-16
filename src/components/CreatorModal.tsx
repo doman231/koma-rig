@@ -23,10 +23,11 @@ import type { AvatarLandmarks, AvatarModel, RectNorm, RigPart, UploadDraftRecord
 import { CHARACTER_PROMPT_PRESETS, generateRandomCharacterPrompt } from '../engine/presets';
 import { BUILTIN_PRESET_MODELS } from '../engine/defaultPreset';
 import {
-  PROVIDER_DEFAULTS,
+  GOOGLE_KEY_URL,
   decomposeCharacterStreamApi,
   detectLandmarksApi,
   generateCharacterApi,
+  getActiveApiConfig,
   regeneratePartApi,
   removeBackgroundApi,
 } from '../services/api';
@@ -44,13 +45,12 @@ function isQuotaOrBillingError(errOrMsg: unknown): boolean {
       : errOrMsg instanceof Error
       ? errOrMsg.message
       : String(errOrMsg || '');
-  return /\b402\b|insufficient|quota|credit|balance|payment\s*required|billing|exceeded|out\s*of\s*funds|余额|额度|欠费|充值|积分不足|配额/i.test(
+  return /\b402\b|insufficient|quota|credit|balance|payment\s*required|billing|exceeded|out\s*of\s*funds/i.test(
     msg
   );
 }
 import { localSmartDecompose } from '../engine/localDecomposer';
-import { useI18n } from '../i18n/I18nContext';
-import type { TranslationKey } from '../i18n/translations';
+import { useI18n } from '../i18n';
 import {
   type HeadRoiCrop,
   buildHeadRoiCrop,
@@ -94,7 +94,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
   onDraftSaved,
   onImportBundleFile,
 }) => {
-  const { locale, t, getPartDisplayName, getPresetDisplayName } = useI18n();
+  const { t, getPartDisplayName } = useI18n();
   const [tab, setTab] = useState<InputTab>('upload');
   const [prompt, setPrompt] = useState(CHARACTER_PROMPT_PRESETS[0].prompt);
   const [characterName, setCharacterName] = useState('');
@@ -314,7 +314,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
   };
 
   const handleRollRandomPrompt = () => {
-    const rolled = generateRandomCharacterPrompt(locale);
+    const rolled = generateRandomCharacterPrompt();
     setPrompt(rolled.prompt);
     setCharacterName(rolled.name);
     setErrorMsg(null);
@@ -470,7 +470,6 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
       const result = await decomposeCharacterStreamApi(
         {
           imageUrl: workingImage,
-          mode: engineMode,
           imageSize,
           removeBgFirst: false,
           aspectRatio: fullAspectRatio,
@@ -626,7 +625,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
         landmarks: finalLandmarks,
         createdWith: 'nano-banana-3',
         createdAt: Date.now(),
-        modelNote: `由 Nano Banana 3 (原生多层精细拆解${headRoiCrop ? ' · 头部特写对齐' : ''}) 拆解生成`,
+        modelNote: `Decomposed by Nano Banana 3${headRoiCrop ? ' (head close-up alignment)' : ''}`,
       };
       setStreamedParts(verifiedParts);
       setCompletedModel(newModel);
@@ -682,7 +681,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
               <h2 className="text-[13.5px] sm:text-[15px] font-bold text-[#1A1917] flex items-center gap-2 flex-wrap leading-snug">
                 <span className="truncate">{t('creator.title')}</span>
                 <span className="hidden sm:inline-block rounded bg-[#254EDB]/10 border border-[#254EDB]/20 px-2 py-0.5 text-[10px] font-mono-num font-semibold text-[#254EDB]">
-                  nano-banana-3-layer-decomposition
+                  nano-banana-3
                 </span>
               </h2>
               <p className="hidden sm:block text-xs text-[#6D675F] mt-0.5">
@@ -781,15 +780,10 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
                       <ClipboardPaste className="w-3 h-3 text-[#254EDB]" />
                       Ctrl+V / ⌘V
                     </kbd>
-                    {t('creator.dropHint2') && <span>{t('creator.dropHint2')}</span>}
                   </p>
                   <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
                     {BUILTIN_PRESET_MODELS.map((preset) => {
-                      const shortName = getPresetDisplayName(
-                        preset.id,
-                        preset.name.replace(/\s*\([^)]*\)\s*$/, ''),
-                        true
-                      );
+                      const shortName = preset.name.replace(/\s*\([^)]*\)\s*$/, '');
                       return (
                         <button
                           key={preset.id}
@@ -812,21 +806,18 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
               ) : (
                 <div className="rounded-xl border border-[#E5E0D6] bg-white p-4 space-y-3">
                   <div className="flex flex-wrap gap-1.5">
-                    {CHARACTER_PROMPT_PRESETS.map((p, idx) => {
-                      const title = t(`promptPreset.${idx}` as TranslationKey);
-                      return (
-                        <button
-                          key={p.title}
-                          onClick={() => {
-                            setPrompt(p.prompt);
-                            setCharacterName(title);
-                          }}
-                          className="rounded-md border border-[#E2DDD3] bg-[#FAF8F4] hover:border-[#254EDB]/50 hover:bg-[#254EDB]/5 hover:text-[#254EDB] px-2.5 py-1 text-[11px] font-medium text-[#4C4843] transition cursor-pointer"
-                        >
-                          {title}
-                        </button>
-                      );
-                    })}
+                    {CHARACTER_PROMPT_PRESETS.map((p) => (
+                      <button
+                        key={p.title}
+                        onClick={() => {
+                          setPrompt(p.prompt);
+                          setCharacterName(p.title);
+                        }}
+                        className="rounded-md border border-[#E2DDD3] bg-[#FAF8F4] hover:border-[#254EDB]/50 hover:bg-[#254EDB]/5 hover:text-[#254EDB] px-2.5 py-1 text-[11px] font-medium text-[#4C4843] transition cursor-pointer"
+                      >
+                        {p.title}
+                      </button>
+                    ))}
                     <button
                       type="button"
                       data-testid="creator-random-prompt-btn"
@@ -1066,9 +1057,9 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
 
                 {(isQuotaError || hasResumableCheckpoint) && !isDecomposing && (
                   <div className="flex flex-wrap items-center gap-2 pl-6">
-                    {isQuotaError && (
+                    {isQuotaError && getActiveApiConfig().provider === 'google' && (
                       <a
-                        href={PROVIDER_DEFAULTS.relay.keyUrl}
+                        href={GOOGLE_KEY_URL}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1.5 rounded-lg bg-[#E85D2A] hover:bg-[#C2471B] px-3 py-1.5 text-[11.5px] font-semibold text-white shadow-xs transition"

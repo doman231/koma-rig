@@ -178,7 +178,7 @@ function makeUniqueLayerName(role: PartRole, part: RigPart, used: Set<string>): 
 /**
  * Build a Live2D Cubism / Photoshop compatible multi-layer PSD binary buffer.
  */
-export async function buildRigPsdBuffer(model: AvatarModel): Promise<ArrayBuffer> {
+async function buildRigPsdBuffer(model: AvatarModel): Promise<ArrayBuffer> {
   const artW = Math.max(1, Math.round(model.width || 864));
   const artH = Math.max(1, Math.round(model.height || 1152));
 

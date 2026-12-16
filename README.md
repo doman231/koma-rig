@@ -2,10 +2,8 @@
 
 # KomaRig
 
-**AI 2D 插画自动拆件与实时绑骨工作台**  
-*AI-Powered 2D Character Layer Decomposition, Real-Time Rigging & Physics Workbench*
+**AI-powered 2D character layer decomposition, real-time rigging and physics workbench**
 
-[![Live Demo](https://img.shields.io/badge/Live_Demo-koma.vibeshell.ai-F38020?logo=cloudflare&logoColor=white)](https://koma.vibeshell.ai)
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)](https://vite.dev/)
@@ -13,230 +11,242 @@
 [![Gemini](https://img.shields.io/badge/Model-Gemini_Nano_Banana_3-4285F4?logo=googlegemini&logoColor=white)](https://ai.google.dev/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22C55E.svg)](./LICENSE)
 
-**在线体验（Live Demo）**：[https://koma.vibeshell.ai](https://koma.vibeshell.ai) ｜ **实时演示视频（Demo Video）**：[观看「蔷薇哥特少女」大幅动作演示 (MP4)](https://file.vibeshell.ai/f/permanent/2wgS0a7.mp4)
-
 <br />
 
-![KomaRig Main Studio](./docs/screenshots/hero-studio.png)
+![KomaRig main studio](./docs/screenshots/hero-studio.png)
 
 </div>
 
----
-
-## 简介
-
-**KomaRig**（名称源自日语动画术语「コマ *koma*」与骨骼绑定 *Rig*）是一款面向二次元立绘与虚拟形象创作者的开源 Web 工作台。
-
-只需上传一张静态 2D 角色插画——或直接用提示词生成透明底立绘——KomaRig 即可调用 **Gemini Nano Banana 3** 自动完成像素级对齐的 RGBA 图层拆件（头发、双马尾、脸部基底、眼白/瞳孔、闭眼与口型差分、眉毛、身体等），并在浏览器内通过实时网格变形（Mesh Deformation）与弹簧物理引擎驱动，最终一键导出结构化绑骨资产包。
-
-> **免 API Key 即可体验**：内置由 Nano Banana 3 精细拆解的 12 层透明 RGBA 示例模型 **「哥特双马尾少女」** 以及本地轮廓快速拆件引擎，打开即可体验三轴头部追踪、双马尾弹簧物理、表情/口型差分与网格锚点校准。
+> English-only personal fork of [haskaomni/koma-rig](https://github.com/haskaomni/koma-rig).
 
 ---
 
-## 核心特性
+## Overview
 
-* **AI 角色生成与智能拆件**
-  * 支持本地上传 / 拖拽 / 剪贴板粘贴（`Ctrl+V` / `⌘V`）人物立绘，或通过提示词直接生成透明底角色。
-  * 提供三种拆件模式：
-    1. **Nano Banana 3 原生多层拆解**（推荐·极速）：自动拆分后发、身体、脸部、前刘海及闭眼/张嘴差分。
-    2. **Nano Banana 3 精细全部件逐层拆解**（高精度·11 层）：像素 1:1 对齐并自动补全遮挡区域。
-    3. **本地轮廓快速拆件**（免 API Key）：纯前端快速识别角色轮廓与颈部位置并绑定基础物理摆动。
-* **实时 2.5D 网格变形与物理驱动舞台**
-  * 头部三轴转动（`AngleX / AngleY / AngleZ`）、视线追踪、自动眨眼、自然呼吸、鼠标拖拽跟随与点击跳跃回弹。
-  * 弹簧摆动物理引擎（双马尾/长发惯性、微风扰动、躯干重心与晃动）。
-  * 内置 **通常 / 傲娇 / 害羞 / 眨眼 / 惊讶 / 晚安** 等表情预设与 **点头 / 歪头 / 说话 / 微风 / 跳跃** 动作预设。
-  * 4 种专业画板背景一键切换：**暖画纸**、**透明棋盘格**、**OBS 绿幕**、**墨暗舞台**。
-* **可视化锚点校准与图层管理**
-  * 实时显示每个部件的变形网格（Mesh Wireframe），支持悬停图层高亮对应网格。
-  * 交互式拖拽校准双眼、头部中心、嘴部、颈部枢纽、左右发根与胸部物理点。
-  * 支持单部件显隐控制、深度/层级查看，以及调用 AI 对单个部件进行定向重绘修复。
-* **本地历史记录与标准资产包导入 / 导出**
-  * 内置浏览器 IndexedDB 持久化历史记录，上传的原图与拆解/导入的角色会自动保存，**刷新页面后自动恢复**，支持一键切换、搜索、行内重命名与删除。
-  * 支持导出单角色 `.zip` 资产包（`rig.model.json` + `source.png` + 全部透明 RGBA PNG 部件）以及一键打包 **导出全部历史备份**（`komarig_history_*.zip`）。
-  * 支持通过顶部「导入」按钮或直接拖拽 `.zip` 资产包 / 批量历史备份包快速导入并自动入库。
+**KomaRig** (from the Japanese animation term *koma*, "frame", plus *rig*) is an open-source web workbench for anime character art and virtual avatars.
+
+Upload a static 2D character illustration, or generate a transparent-background portrait from a prompt, and KomaRig uses **Gemini Nano Banana 3** to split it into pixel-aligned RGBA layers (hair, twin-tails, head base, eyes, closed-eye and open-mouth variants, eyebrows, body). The layers are then driven in the browser by real-time mesh deformation and a spring physics engine, and can be exported as a structured rig bundle.
+
+> **Works without an API key.** Three pre-decomposed demo characters are built in, and a local silhouette decomposer runs entirely in the browser, so head tracking, hair physics, expressions and landmark calibration can all be tried with no key.
+
+Demo recording (994×1080, 30 fps, 11.9 s): [docs/koma-rig-promo.mp4](./docs/koma-rig-promo.mp4)
 
 ---
 
-## 界面预览 & 演示视频
+## Features
 
-> **演示视频（994×1080 · 30fps · 11.9 秒）**：[点击观看「蔷薇哥特少女」大幅三轴运动、表情组合、跳跃与发丝物理演示](https://file.vibeshell.ai/f/permanent/2wgS0a7.mp4)
+* **AI character generation and decomposition**
+  * Upload, drag and drop, or paste (`Ctrl+V` / `⌘V`) character art, or generate a transparent-background character from a prompt.
+  * Two decomposition modes:
+    1. **Nano Banana 3 auto-decompose** (up to 12 layers): structure, facial and expression layers extracted in parallel, pixel-aligned 1:1, with occluded areas filled in and an automatic alignment check.
+    2. **Local silhouette preview** (no API key): detects the character outline and neck position in the browser and binds basic physics sway.
+* **Real-time 2.5D mesh deformation and physics stage**
+  * Three-axis head rotation (`AngleX / AngleY / AngleZ`), gaze tracking, auto blink, breathing, pointer follow and click-to-bounce.
+  * Spring physics for twin-tails and long hair, ambient wind, and body sway.
+  * Expression presets (**Normal / Tsun / Blush / Wink / Surprised / Sleepy**) and motion presets (**Nod / Tilt / Talk / Breeze / Bounce**).
+  * Five stage backdrops: **Paper**, **Checker**, **Chroma** green, **Ink Dark** and **Alpha** (transparent, for OBS).
+* **Lip-sync, recording and OBS**
+  * Drive the mouth from a live microphone or a local audio file.
+  * Record the stage to a tightly framed video file.
+  * OBS clean mode hides all UI; copy a ready-made Browser Source URL (`?obs=1&bg=transparent|chroma&preset=rose|gothic|cyber`).
+* **Landmark calibration and layer management**
+  * Show each part's deformation mesh, and highlight a part's mesh by hovering its layer.
+  * Drag pins to calibrate the eyes, head center, mouth, neck pivot, hair roots and bust physics point.
+  * Toggle parts, reorder them, and redraw a single part with AI.
+* **Local history and bundle import / export**
+  * Uploaded source images and decomposed or imported characters are saved to browser IndexedDB and **restored on reload**, with switching, search, rename and delete.
+  * Export a character as a `.zip` bundle (`rig.model.json` + `source.png` + transparent RGBA part PNGs), as a grouped multi-layer `.psd` for Photoshop / Live2D Cubism, or export **all history** as one backup (`komarig_history_*.zip`).
+  * Import `.zip` bundles or history backups from the Import button or by drag and drop.
+
+---
+
+## Screenshots
 
 <table>
   <tr>
     <td width="50%">
-      <img src="./docs/screenshots/mesh-calibration.png" alt="网格变形与锚点校准" />
-      <p align="center"><b>实时网格变形与可视化锚点校准</b></p>
+      <img src="./docs/screenshots/mesh-calibration.png" alt="Mesh deformation and landmark calibration" />
+      <p align="center"><b>Live mesh deformation and landmark calibration</b></p>
     </td>
     <td width="50%">
-      <img src="./docs/screenshots/ink-stage.png" alt="墨暗舞台与表情预设" />
-      <p align="center"><b>墨暗舞台背景 · 害羞表情与参数检视器</b></p>
+      <img src="./docs/screenshots/ink-stage.png" alt="Ink Dark stage with an expression preset" />
+      <p align="center"><b>Ink Dark backdrop, Blush expression and the parameter inspector</b></p>
     </td>
   </tr>
   <tr>
     <td colspan="2">
-      <img src="./docs/screenshots/ai-creator.png" alt="AI 角色生成与拆件工坊" />
-      <p align="center"><b>AI 角色生成 & 三模式自动拆件工坊</b></p>
+      <img src="./docs/screenshots/ai-creator.png" alt="AI character generation and decomposition studio" />
+      <p align="center"><b>AI character generation and auto-decomposition studio</b></p>
     </td>
   </tr>
 </table>
 
 ---
 
-## 快速开始
+## Quick start
 
-### 环境要求
+### Requirements
 
 * Node.js `>= 20`
 * npm `>= 10`
 
-### 1. 克隆并安装依赖
+### 1. Clone and install
 
 ```bash
-git clone https://github.com/haskaomni/koma-rig.git
+git clone https://github.com/doman231/koma-rig.git
 cd koma-rig
 npm install
 ```
 
-### 2. 配置环境变量（可选）
+### 2. Configure environment variables (optional)
 
-你可以直接在网页右上角的 **「API 设置」** 弹窗中填写密钥，也可以通过 `.env` 在服务端统一配置：
+You can enter keys in the **API Setup** dialog in the app (top right), or set them once on the server with `.env`:
 
 ```bash
 cp .env.example .env
 ```
 
-按需编辑 `.env`：
+Edit `.env` as needed:
 
 ```env
-# 渠道选择：relay（VibeShell / 兼容 OpenAI 协议中转站）或 google（Google 官方 Gemini API）
-API_PROVIDER=relay
+# Provider: google (official Gemini API, default) or relay (any OpenAI-compatible endpoint)
+API_PROVIDER=google
 
-# 选项 1：VibeShell（默认，兼容 OpenAI 协议中转）
-API_BASE_URL=https://vibeshell.ai/v1
-RELAY_API_KEY=your_vibeshell_api_key
-
-# 选项 2：Google 官方 Gemini API (https://aistudio.google.com/apikey)
+# Option 1 (default): official Google Gemini API (https://aistudio.google.com/apikey)
 GEMINI_API_KEY=your_gemini_api_key
 
-# 可选：自定义图像与视觉模型 ID
-IMAGE_MODEL=
-# 视觉模型（锚点识别）调用失败时会自动回退到 deepseek/deepseek-v4.1-flash-1017，
-# 即使填了中转站不支持的模型 ID（如某些 google/… 文本模型）也不会中断拆件
-VISION_MODEL=
+# Option 2: a custom OpenAI-compatible relay such as OpenRouter. The base URL is required.
+API_BASE_URL=
+RELAY_API_KEY=
 
-# 服务端端口（开发模式 Vite 默认代理到 3001，生产模式默认使用 PORT）
+# Optional: custom image and vision model IDs
+IMAGE_MODEL=
+# If the vision model (landmark detection) fails, the server retries with the provider's
+# default vision model, so an unsupported model ID does not abort a decomposition.
+VISION_MODEL=
+# Relay only: dedicated multi-layer decomposition model. Leave empty unless your relay serves one.
+LAYER_MODEL=
+
+# API server port. The Vite dev proxy forwards /api to 3001.
 PORT=3001
 
-# 上游并发保护：中转站对同时进行的图像任务有并发上限，超了会返回 429
-# 同时进行的上游图像请求上限（硬上限 2，只可调低）
+# Upstream concurrency guard: providers cap simultaneous image jobs and answer 429 above the cap.
+# Max simultaneous upstream image requests (hard ceiling 2; can only be lowered)
 UPSTREAM_MAX_CONCURRENCY=2
-# 遇到 429 / 5xx / 网络抖动时的最大重试次数
+# Max retries on 429 / 5xx / network errors
 UPSTREAM_MAX_ATTEMPTS=5
-# 重试退避基数（毫秒，逐次翻倍 + 抖动，单次上限 30s）
+# Retry backoff base in ms (doubles per attempt with jitter, capped at 30 s)
 UPSTREAM_RETRY_BASE_MS=2000
 ```
 
-### 3. 启动开发服务器
+### 3. Start the dev servers
 
 ```bash
 npm run dev
 ```
 
-启动后访问前端开发地址（默认 `http://localhost:5173`），后端 API 服务运行在 `http://localhost:3001`。
+The frontend runs at `http://localhost:5173` and the API server at `http://localhost:3001`.
 
-### 4. 构建与生产运行（Node.js）
+### 4. Build and run in production (Node.js)
 
 ```bash
 npm run build
 npm start
 ```
 
-生产模式下，Express 会直接托管 `dist/` 静态资源并挂载 `/api/*` 接口（可通过 `--port 9000` 或环境变量 `PORT` 指定端口）。
+In production, Express serves the static `dist/` build and the `/api/*` routes from one process (set the port with `--port 9000` or the `PORT` variable).
 
-> 拆件时会同时向中转站发起多个图像任务。上游通常限制并发数（超限返回 429 / `concurrency limit`），
-> 因此服务端统一用信号量把**在途请求限制在 2 个以内**（`UPSTREAM_MAX_CONCURRENCY`，硬上限 2），
-> 并在遇到 429 / 5xx / 网络抖动时按指数退避自动重试；单个图层失败只跳过该图层，不会中断整次拆件。
+> A decomposition sends several image jobs to the provider at once. Upstreams usually cap concurrency (429 / `concurrency limit` above the cap), so the server holds **at most 2 requests in flight** (`UPSTREAM_MAX_CONCURRENCY`, hard ceiling 2) and retries 429 / 5xx / network errors with exponential backoff. A failed layer is skipped; it does not abort the whole decomposition.
 
-### 5. 一键部署到 Cloudflare Workers
+### 5. Deploy to Cloudflare Workers
 
-本项目已内置 **Cloudflare Workers + Static Assets** 适配层（[`worker/index.ts`](./worker/index.ts) + [`wrangler.jsonc`](./wrangler.jsonc)）：
-* 静态资源与预设模型由 Cloudflare 边缘 CDN 直接托管，零冷启动、不消耗 Worker 调用额度；
-* `/api/*` 接口（含 `/api/decompose` 的 SSE 流式推送）运行于 Workers，并复用 `server/nanoBanana.ts` 核心逻辑；
-* 默认采用 **BYOK（自带密钥）模式**，用户可在网页右上角「API 设置」填写自己的 Key，无需在服务端暴露共享密钥。
+The repo includes a **Cloudflare Workers + Static Assets** adapter ([`worker/index.ts`](./worker/index.ts) + [`wrangler.jsonc`](./wrangler.jsonc)):
+
+* Static assets and the preset models are served from Cloudflare's edge and do not consume Worker invocations.
+* The `/api/*` routes (including the SSE stream from `/api/decompose`) run on Workers and reuse the core logic in `server/nanoBanana.ts`.
+* The default is **bring your own key**: users enter their own key in API Setup, so no shared key needs to live on the server.
+* `wrangler.jsonc` has no custom domain, so it deploys to your `*.workers.dev` address. Add a `routes` entry to use your own domain.
 
 ```bash
-# 登录 Cloudflare（或设置 CLOUDFLARE_API_TOKEN 与 CLOUDFLARE_ACCOUNT_ID）
+# Log in to Cloudflare (or set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID)
 npx wrangler login
 
-# 构建前端并部署到 Cloudflare Workers
+# Build the frontend and deploy
 npm run deploy:cf
 
-# （可选）如需配置服务端默认密钥：
-npx wrangler secret put RELAY_API_KEY
-# 或
+# Optional: set a server-side default key
 npx wrangler secret put GEMINI_API_KEY
 ```
 
+The GitHub Actions workflow in `.github/workflows/deploy-cf.yml` typechecks and builds on every push to `main`, and deploys only when the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets are set.
+
 ---
 
-## 导入与导出资产包格式
+## Bundle format
 
-点击右上角 **「导出」** 后，将生成一个 `<角色名>_parts.zip` 压缩包；点击 **「导入」** 或直接拖拽 `.zip` 到历史记录抽屉即可原样恢复（同时支持历史记录批量备份包 `komarig_history_*.zip`）：
+**Export** produces `<avatar_name>_parts.zip`. **Import** (or dropping the `.zip` on the history drawer) restores it as-is. History backups (`komarig_history_*.zip`) are imported the same way.
 
 ```text
 <avatar_name>_parts.zip
-├── rig.model.json          # KomaRig 绑骨描述文件（schema: komarig/v1）
-├── source.png              # 原始透明底角色立绘
+├── rig.model.json          # KomaRig rig description (schema: komarig/v1)
+├── source.png              # Original transparent-background character art
 └── parts/
-    ├── 14_twin_tail_l.png  # 按 zIndex 编号排序的透明 RGBA 部件层
+    ├── 14_twin_tail_l.png  # Transparent RGBA part layers, numbered by zIndex
     ├── 15_twin_tail_r.png
     ├── 25_body.png
     ├── 40_head_base.png
     └── ...
 ```
 
-`rig.model.json` 包含画布尺寸、面部与物理锚点坐标（`landmarks`），以及每个部件的 `zIndex`、`depth`、`pivot`、`followHead`、`physicsWeight`、`meshCols` / `meshRows` 等元数据，方便二次开发或导入其他 2D 渲染管线。
+`rig.model.json` holds the canvas size, face and physics landmark coordinates (`landmarks`), and per-part metadata (`zIndex`, `depth`, `pivot`, `followHead`, `physicsWeight`, `meshCols` / `meshRows`), so the rig can be reused in other 2D rendering pipelines.
 
-> **兼容外部播放器**：导出的 `komarig/v1` 资产包（或 `public/presets/` 分层目录）可直接拖入开源 WebGL2 播放器 [LivLiv Player](https://github.com/livliv-dev/player) 的 [在线导入页](https://livliv-dev.github.io/player/example/import.html)（`@livliv-dev/player/import`，Apache-2.0）进行播放、音频/文本口型同步、MediaPipe 面捕与捏脸互动，或导出为标准 `.livliv` 文件。
+> **External player.** A `komarig/v1` bundle (or a layered `public/presets/` directory) can be dropped into the open-source WebGL2 [LivLiv Player](https://github.com/livliv-dev/player) [import page](https://livliv-dev.github.io/player/example/import.html) (`@livliv-dev/player/import`, Apache-2.0) for playback, audio / text lip-sync and MediaPipe face capture, or exported as a `.livliv` file.
 
 ---
 
-## 项目结构
+## Project structure
 
 ```text
 koma-rig/
-├── docs/screenshots/          # README 展示截图
-├── public/presets/gothic/     # 内置「哥特双马尾少女」12 层 Nano Banana 3 精细预拆件素材
-├── public/presets/cyber/      # 内置「赛博机能银发少女」10 层精细预拆件素材
-├── public/presets/rose/       # 内置「蔷薇哥特少女」12 层精细预拆件素材（README 演示角色）
+├── docs/                      # README screenshots and demo recording
+├── public/presets/gothic/     # Built-in "Gothic Twin-Tail Girl" 12-layer demo assets
+├── public/presets/cyber/      # Built-in "Cyber Silver-Haired Girl" 10-layer demo assets
+├── public/presets/rose/       # Built-in "Rose Gothic Girl" 12-layer demo assets
 ├── server/
-│   ├── index.ts               # Node.js Express API 服务（本地开发与自托管）
-│   └── nanoBanana.ts          # Gemini 官方 SDK 与 VibeShell / OpenAI 兼容中转适配层
+│   ├── index.ts               # Node.js Express API server (local dev and self-hosting)
+│   └── nanoBanana.ts          # Gemini SDK + OpenAI-compatible relay adapter and decomposition pipeline
 ├── worker/
-│   └── index.ts               # Cloudflare Workers 边缘 API 入口（含 SSE 流式拆件）
-├── wrangler.jsonc             # Cloudflare Workers + Static Assets 部署配置
+│   └── index.ts               # Cloudflare Workers API entry (with SSE streaming)
+├── wrangler.jsonc             # Cloudflare Workers + Static Assets config
 ├── src/
 │   ├── components/
-│   │   ├── Live2DStage.tsx    # 交互式 WebGL 绑骨舞台与锚点拖拽校准
-│   │   ├── PartsLayerRail.tsx # 左侧部件图层栈（显隐、高亮、单件重绘）
-│   │   ├── ParamSidebar.tsx   # 右侧骨骼/表情/物理参数检视器
-│   │   ├── HistoryDrawer.tsx  # 本地历史记录抽屉与批量导入/导出管理
-│   │   ├── CreatorModal.tsx   # AI 立绘生成与三模式拆件向导
-│   │   └── ApiSettingsModal.tsx # 多渠道 API 配置与连通性测试弹窗
+│   │   ├── Live2DStage.tsx    # Interactive WebGL rig stage and landmark pin calibration
+│   │   ├── PartsLayerRail.tsx # Left part-layer stack (visibility, highlight, single-part redraw)
+│   │   ├── ParamSidebar.tsx   # Right rig / expression / physics parameter inspector
+│   │   ├── HistoryDrawer.tsx  # Local history drawer and bulk import / export
+│   │   ├── CreatorModal.tsx   # AI art generation and decomposition wizard
+│   │   └── ApiSettingsModal.tsx # Provider settings and connection test
 │   ├── engine/
-│   │   ├── live2dRenderer.ts  # 实时 2.5D WebGL 网格细分变形渲染器
-│   │   ├── physics.ts         # 头发/躯干弹簧物理与呼吸、眨眼驱动
-│   │   ├── localDecomposer.ts # 本地免 API Key 轮廓快速拆件引擎
-│   │   ├── presets.ts         # 表情、动作与提示词预设
-│   │   ├── defaultPreset.ts   # 内置预设角色注册与默认演示模型
-│   │   └── rosePreset.ts      # 「蔷薇哥特少女」12 层模型、定位点与物理参数
+│   │   ├── live2dRenderer.ts  # Real-time 2.5D WebGL mesh deformation renderer
+│   │   ├── physics.ts         # Hair / body spring physics, breathing and blinking
+│   │   ├── organicIdle.ts     # Always-on idle sway
+│   │   ├── localDecomposer.ts # Local no-key silhouette decomposer
+│   │   ├── presets.ts         # Expression, motion and prompt presets
+│   │   ├── defaultPreset.ts   # Built-in preset registry and default demo model
+│   │   └── rosePreset.ts      # "Rose Gothic Girl" model, landmarks and physics parameters
+│   ├── i18n/
+│   │   ├── strings.ts         # UI string table (English)
+│   │   └── index.ts           # String lookup helpers (`useI18n`)
 │   ├── services/
-│   │   ├── api.ts             # 前端 API 客户端与本地多渠道配置管理
-│   │   └── historyStorage.ts  # IndexedDB 角色历史与上传原图持久化引擎
-│   ├── types/rig.ts           # 核心类型定义
+│   │   ├── api.ts             # Frontend API client and local provider settings
+│   │   └── historyStorage.ts  # IndexedDB character history and source-image storage
+│   ├── types/rig.ts           # Core type definitions
 │   └── utils/
-│       ├── rigArchive.ts      # 单角色 & 历史备份 ZIP/JSON 导入导出器
-│       └── exporter.ts        # 兼容导出入口
+│       ├── rigArchive.ts      # Single-character and history-backup ZIP / JSON import and export
+│       ├── psdExport.ts       # Multi-layer PSD export
+│       ├── partRegistration.ts # Part alignment checks and head close-up cropping
+│       ├── audioLipSync.ts    # Microphone / audio-file lip-sync
+│       └── stageRecorder.ts   # Stage video recording
 ├── .env.example
 ├── index.html
 ├── package.json
@@ -245,15 +255,15 @@ koma-rig/
 
 ---
 
-## 技术栈
+## Tech stack
 
-* **前端**：React 19 · TypeScript · Vite 8 · Tailwind CSS 4 · Lucide Icons · JSZip
-* **渲染与物理**：HTML5 Canvas 2D 网格三角剖分变形 + 弹簧阻尼物理引擎
-* **后端**：Express 5 · Server-Sent Events (SSE) · `@google/genai`
+* **Frontend**: React 19 · TypeScript · Vite 8 · Tailwind CSS 4 · Lucide Icons · JSZip · ag-psd
+* **Rendering and physics**: WebGL mesh deformation + spring-damper physics
+* **Backend**: Express 5 · Server-Sent Events (SSE) · `@google/genai`
 
 ---
 
-## 开源协议与声明
+## License and notices
 
-* 本项目基于 [MIT License](./LICENSE) 开源。
-* *Live2D* 为 Live2D Inc. 的注册商标。KomaRig 是一个独立的开源 2D 拆件与类 Live2D 实时绑骨工作台，与 Live2D Inc. 无任何关联。
+* Released under the [MIT License](./LICENSE). Original work by [haskaomni](https://github.com/haskaomni/koma-rig).
+* *Live2D* is a registered trademark of Live2D Inc. KomaRig is an independent open-source 2D decomposition and Live2D-style rigging workbench and is not affiliated with Live2D Inc.

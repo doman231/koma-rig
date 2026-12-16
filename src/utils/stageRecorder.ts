@@ -26,7 +26,7 @@ interface CropRect {
 
 function pickSupportedMimeType(): { mimeType: string; ext: 'mp4' | 'webm' } {
   if (typeof MediaRecorder === 'undefined') {
-    throw new Error('当前浏览器不支持 MediaRecorder 视频录制，请使用最新版 Chrome / Edge / Safari。');
+    throw new Error('This browser does not support MediaRecorder video recording. Use a current version of Chrome, Edge or Safari.');
   }
   const candidates: Array<{ mimeType: string; ext: 'mp4' | 'webm' }> = [
     { mimeType: 'video/mp4;codecs=avc1.42E01E', ext: 'mp4' },
@@ -356,7 +356,7 @@ export class StageVideoRecorder {
     this.recCanvas.width = this.width;
     this.recCanvas.height = this.height;
     const ctx = this.recCanvas.getContext('2d');
-    if (!ctx) throw new Error('无法初始化视频录制画布上下文');
+    if (!ctx) throw new Error('Could not initialize the recording canvas context');
     this.recCtx = ctx;
 
     this.backdropCanvas = createStyledBackdropCanvas(this.width, this.height, background);

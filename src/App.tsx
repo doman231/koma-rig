@@ -16,8 +16,6 @@ import {
   Wind,
   Activity,
   Grid3X3,
-  Globe,
-  Check,
   Layers,
   Sliders,
   SlidersHorizontal,
@@ -63,8 +61,7 @@ import {
   checkApiHealth,
   regeneratePartApi,
 } from './services/api';
-import { useI18n } from './i18n/I18nContext';
-import { LOCALE_OPTIONS } from './i18n/translations';
+import { useI18n } from './i18n';
 import {
   exportRigBundleZip,
   exportHistoryBackupZip,
@@ -129,43 +126,14 @@ function resolvePresetByQueryParam(param: string): AvatarModel | null {
   const exact = getBuiltinPresetById(param);
   if (exact) return exact;
   const lower = param.toLowerCase();
-  if (lower === 'rose') return getBuiltinPresetById('preset-rose-gothic-01') ?? null;
-  if (lower === 'gothic') return getBuiltinPresetById('preset-gothic-twintail-01') ?? null;
-  if (lower === 'cyber') return getBuiltinPresetById('preset-cyber-silver-01') ?? null;
+  if (lower === 'rose') return getBuiltinPresetById('preset-rose-gothic-atelier') ?? null;
+  if (lower === 'gothic') return getBuiltinPresetById('preset-gothic-twintail-atelier') ?? null;
+  if (lower === 'cyber') return getBuiltinPresetById('preset-cyber-silver-atelier') ?? null;
   return null;
 }
 
 export default function App() {
-  const {
-    locale,
-    setLocale,
-    t,
-    getExprLabel,
-    getMotionLabel,
-    getStageBgLabel,
-    getPartDisplayName,
-    getPresetDisplayName,
-  } = useI18n();
-  const [langMenuOpen, setLangMenuOpen] = useState(false);
-  const langMenuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!langMenuOpen) return;
-    const onPointerDown = (e: PointerEvent) => {
-      if (langMenuRef.current && !langMenuRef.current.contains(e.target as Node)) {
-        setLangMenuOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setLangMenuOpen(false);
-    };
-    window.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [langMenuOpen]);
+  const { t, getExprLabel, getMotionLabel, getStageBgLabel, getPartDisplayName } = useI18n();
 
   const [initialUrlOpts] = useState(() => parseInitialUrlOptions());
   const [obsMode, setObsMode] = useState<boolean>(initialUrlOpts.obsMode);
@@ -234,7 +202,7 @@ export default function App() {
   const [exportingRecordId, setExportingRecordId] = useState<string | null>(null);
   const [hasServerKey, setHasServerKey] = useState(false);
   const [hasApiKey, setHasApiKey] = useState(false);
-  const [activeProvider, setActiveProvider] = useState<ApiProviderMode>('relay');
+  const [activeProvider, setActiveProvider] = useState<ApiProviderMode>('google');
   const [isExporting, setIsExporting] = useState(false);
   const [isExportingAll, setIsExportingAll] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
@@ -754,14 +722,14 @@ export default function App() {
     try {
       await exportRigBundleZip(model);
       showToast(
-        t('toast.exportSuccess', { name: getPresetDisplayName(model.id, model.name) })
+        t('toast.exportSuccess', { name: model.name })
       );
     } catch {
       showToast(t('toast.exportFailed'));
     } finally {
       setIsExporting(false);
     }
-  }, [getPresetDisplayName, isExporting, model, showToast, t]);
+  }, [isExporting, model, showToast, t]);
 
   // Sync true alpha transparency class on <html> for OBS Browser Source
   useEffect(() => {
@@ -822,15 +790,14 @@ export default function App() {
     setExportMenuOpen(false);
     setIsExportingPsd(true);
     try {
-      const displayName = getPresetDisplayName(model.id, model.name);
-      await exportRigPsd({ ...model, name: displayName });
-      showToast(t('toast.exportedPsd', { name: displayName }));
+      await exportRigPsd(model);
+      showToast(t('toast.exportedPsd', { name: model.name }));
     } catch (err: any) {
       showToast(t('toast.exportPsdFailed', { error: err?.message || 'Unknown error' }));
     } finally {
       setIsExportingPsd(false);
     }
-  }, [getPresetDisplayName, isExportingPsd, model, showToast, t]);
+  }, [isExportingPsd, model, showToast, t]);
 
   const handleToggleMicLipSync = useCallback(async () => {
     const engine = lipSyncEngineRef.current;
@@ -1087,10 +1054,10 @@ export default function App() {
       applyModelToStage(target);
       setHistoryOpen(false);
       showToast(
-        t('toast.switchedPreset', { name: getPresetDisplayName(target.id, target.name) })
+        t('toast.switchedPreset', { name: target.name })
       );
     },
-    [applyModelToStage, getPresetDisplayName, showToast, t]
+    [applyModelToStage, showToast, t]
   );
 
   const handleRenameHistoryRecord = useCallback(
@@ -1310,7 +1277,6 @@ export default function App() {
     { key: 'editLandmarks' as const, label: t('toggle.editLandmarks'), icon: Crosshair },
   ];
 
-  const currentLocaleOption = LOCALE_OPTIONS.find((o) => o.id === locale) || LOCALE_OPTIONS[0];
   const providerShortLabel = activeProvider === 'google' ? t('api.googleShort') : t('api.relayShort');
 
   // Pure OBS Browser Source / Clean Capture View (?obs=1 or toggled via OBS button)
@@ -1402,7 +1368,7 @@ export default function App() {
           <div className="h-5 w-[1px] bg-[#E5E0D6] shrink-0 hidden sm:block" />
 
           <a
-            href="https://github.com/haskaomni/koma-rig"
+            href="https://github.com/doman231/koma-rig"
             target="_blank"
             rel="noopener noreferrer"
             title={t('app.githubTitle')}
@@ -1538,59 +1504,11 @@ export default function App() {
           </div>
         </div>
 
-        {/* Right: Telemetry, Language Switcher, History, Import/Export, Settings & Create CTA */}
+        {/* Right: Telemetry, History, Import/Export, Settings & Create CTA */}
         <div className="flex items-center gap-1.5 shrink-0">
           <div className="hidden 2xl:flex items-center gap-1.5 rounded-md border border-[#E5E0D6] bg-[#FAF8F4] px-2 py-1 font-mono-num text-[11px] text-[#4C4843]">
             <span className="w-1.5 h-1.5 rounded-full bg-[#1F8A5B]" />
             {fps} FPS
-          </div>
-
-          {/* Language Switcher (zh / en / ja) */}
-          <div className="relative" ref={langMenuRef}>
-            <button
-              type="button"
-              onClick={() => setLangMenuOpen((v) => !v)}
-              title={t('app.language')}
-              aria-label={t('app.language')}
-              data-testid="lang-switcher-btn"
-              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-medium whitespace-nowrap transition cursor-pointer ${
-                langMenuOpen
-                  ? 'border-[#254EDB] bg-[#254EDB]/10 text-[#254EDB]'
-                  : 'border-[#E2DDD3] bg-[#FAF8F4] hover:border-[#254EDB]/40 hover:text-[#254EDB] text-[#3B3834]'
-              }`}
-            >
-              <Globe className="w-3.5 h-3.5 shrink-0" />
-              <span>{currentLocaleOption.shortLabel}</span>
-            </button>
-            {langMenuOpen && (
-              <div
-                data-testid="lang-switcher-menu"
-                className="absolute right-0 mt-1.5 w-32 rounded-xl border border-[#DFD9CE] bg-white p-1 shadow-xl z-50"
-              >
-                {LOCALE_OPTIONS.map((opt) => {
-                  const active = opt.id === locale;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      data-testid={`lang-option-${opt.id}`}
-                      onClick={() => {
-                        setLocale(opt.id);
-                        setLangMenuOpen(false);
-                      }}
-                      className={`w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 text-[11.5px] font-medium transition cursor-pointer ${
-                        active
-                          ? 'bg-[#EEF2FD] text-[#254EDB] font-semibold'
-                          : 'text-[#3B3834] hover:bg-[#F5F2EB]'
-                      }`}
-                    >
-                      <span>{opt.nativeLabel}</span>
-                      {active && <Check className="w-3.5 h-3.5 shrink-0" />}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
           </div>
 
           <input

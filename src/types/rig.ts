@@ -154,17 +154,6 @@ export interface DecomposeProgressEvent {
   done?: boolean;
 }
 
-/**
- * Future Phase-2 Webcam & Motion Capture input bus.
- * Designed so MediaPipe FaceLandmarker / Kalidokit can stream normalized
- * Live2D parameters directly into the same rig solver without refactoring.
- */
-export interface MocapFrame {
-  timestamp: number;
-  source: 'webcam' | 'vmc' | 'custom';
-  params: Partial<RigParams>;
-}
-
 export type HistorySourceType = 'created' | 'imported' | 'preset';
 
 export interface HistoryRecordMeta {

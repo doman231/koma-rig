@@ -18,15 +18,14 @@ import {
 import {
   type ApiProviderMode,
   type StoredApiProfiles,
-  PROVIDER_DEFAULTS,
-  RELAY_PRESETS,
+  GOOGLE_KEY_URL,
   getActiveApiConfig,
   getDefaultProfiles,
   getStoredApiProfiles,
   setStoredApiProfiles,
   testConnectionApi,
 } from '../services/api';
-import { useI18n } from '../i18n/I18nContext';
+import { useI18n } from '../i18n';
 
 interface ApiSettingsModalProps {
   open: boolean;
@@ -166,45 +165,6 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <button
                 type="button"
-                onClick={() => handleProviderSwitch('relay')}
-                className={`rounded-xl border p-3 text-left transition cursor-pointer ${
-                  activeProvider === 'relay'
-                    ? 'border-[#254EDB] bg-[#254EDB]/[0.07] shadow-xs'
-                    : 'border-[#E5E0D6] bg-white hover:border-[#CBC4B7]'
-                }`}
-              >
-                <div className="flex items-center justify-between mb-1">
-                  <Server
-                    className={`w-4 h-4 ${
-                      activeProvider === 'relay' ? 'text-[#254EDB]' : 'text-[#8C867D]'
-                    }`}
-                  />
-                  <div className="flex items-center gap-1">
-                    {relayHasKey && (
-                      <span
-                        title={t('api.relayKeyFilled')}
-                        className="w-2 h-2 rounded-full bg-[#1F8A5B]"
-                      />
-                    )}
-                    <span
-                      className={`text-[9.5px] font-semibold px-1.5 py-0.5 rounded ${
-                        activeProvider === 'relay'
-                          ? 'bg-[#254EDB] text-white'
-                          : 'bg-[#F2EFE8] text-[#7A746C]'
-                      }`}
-                    >
-                      {t('api.relayBadge')}
-                    </span>
-                  </div>
-                </div>
-                <div className="text-[13px] font-bold text-[#1A1917]">{t('api.relayTitle')}</div>
-                <div className="text-[10.5px] text-[#6D675F] mt-0.5">
-                  {t('api.relaySub')}
-                </div>
-              </button>
-
-              <button
-                type="button"
                 onClick={() => handleProviderSwitch('google')}
                 className={`rounded-xl border p-3 text-left transition cursor-pointer ${
                   activeProvider === 'google'
@@ -241,74 +201,59 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
                   {t('api.googleSub')}
                 </div>
               </button>
+
+              <button
+                type="button"
+                onClick={() => handleProviderSwitch('relay')}
+                className={`rounded-xl border p-3 text-left transition cursor-pointer ${
+                  activeProvider === 'relay'
+                    ? 'border-[#254EDB] bg-[#254EDB]/[0.07] shadow-xs'
+                    : 'border-[#E5E0D6] bg-white hover:border-[#CBC4B7]'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-1">
+                  <Server
+                    className={`w-4 h-4 ${
+                      activeProvider === 'relay' ? 'text-[#254EDB]' : 'text-[#8C867D]'
+                    }`}
+                  />
+                  <div className="flex items-center gap-1">
+                    {relayHasKey && (
+                      <span
+                        title={t('api.relayKeyFilled')}
+                        className="w-2 h-2 rounded-full bg-[#1F8A5B]"
+                      />
+                    )}
+                    <span
+                      className={`text-[9.5px] font-semibold px-1.5 py-0.5 rounded ${
+                        activeProvider === 'relay'
+                          ? 'bg-[#254EDB] text-white'
+                          : 'bg-[#F2EFE8] text-[#7A746C]'
+                      }`}
+                    >
+                      {t('api.relayBadge')}
+                    </span>
+                  </div>
+                </div>
+                <div className="text-[13px] font-bold text-[#1A1917]">{t('api.relayTitle')}</div>
+                <div className="text-[10.5px] text-[#6D675F] mt-0.5">
+                  {t('api.relaySub')}
+                </div>
+              </button>
             </div>
             <p className="text-[11px] text-[#6D675F] mt-2 bg-white border border-[#EAE5DC] rounded-lg px-3 py-2 leading-relaxed">
               {activeProvider === 'relay' ? t('api.relayDesc') : t('api.googleDesc')}
             </p>
           </div>
 
-          {/* Independent Form Panel: RELAY */}
+          {/* Independent Form Panel: CUSTOM RELAY */}
           {activeProvider === 'relay' ? (
             <div className="space-y-4 rounded-xl border border-[#E5E0D6] bg-white p-4">
-              {/* VibeShell Free Quota Callout */}
-              <div className="rounded-xl border border-[#254EDB]/25 bg-[#EEF2FD]/75 px-3.5 py-2.5 flex items-center justify-between gap-3 flex-wrap">
-                <div className="flex items-center gap-2 min-w-0">
-                  <Sparkles className="w-4 h-4 text-[#254EDB] shrink-0" />
-                  <p className="text-[11.5px] text-[#1E3A8A] leading-snug">
-                    {t('api.vibeShellFreeBanner')}
-                  </p>
-                </div>
-                <a
-                  href={PROVIDER_DEFAULTS.relay.keyUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-lg bg-[#254EDB] hover:bg-[#1D40BC] px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-xs transition shrink-0 whitespace-nowrap"
-                >
-                  {t('api.vibeShellFreeCta')}
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-              </div>
-
               {/* Base URL */}
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <label className="text-xs font-semibold text-[#1A1917]">
-                    {t('api.relayBaseUrl')}
-                  </label>
-                  <div className="flex items-center gap-1.5">
-                    {RELAY_PRESETS.map((preset) => {
-                      const active = profiles.relay.baseUrl.replace(/\/+$/, '') === preset.baseUrl;
-                      const presetLabel = preset.baseUrl.includes('vibeshell.ai')
-                        ? t('api.relayPresetDefault')
-                        : preset.label;
-                      return (
-                        <button
-                          key={preset.baseUrl}
-                          type="button"
-                          onClick={() =>
-                            setProfiles((p) => ({
-                              ...p,
-                              relay: {
-                                ...p.relay,
-                                baseUrl: preset.baseUrl,
-                                layerModel: preset.layerModel,
-                                imageModel: preset.imageModel,
-                                visionModel: preset.visionModel,
-                              },
-                            }))
-                          }
-                          className={`rounded-md border px-2 py-0.5 text-[10.5px] font-medium transition cursor-pointer ${
-                            active
-                              ? 'border-[#254EDB]/40 bg-[#254EDB]/10 text-[#254EDB]'
-                              : 'border-[#DFD9CE] bg-[#FAF8F4] text-[#5D5851] hover:border-[#254EDB]/40'
-                          }`}
-                        >
-                          {presetLabel}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                <label className="text-xs font-semibold text-[#1A1917] block">
+                  {t('api.relayBaseUrl')}
+                </label>
                 <input
                   type="url"
                   value={profiles.relay.baseUrl}
@@ -318,7 +263,7 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
                       relay: { ...p.relay, baseUrl: e.target.value },
                     }))
                   }
-                  placeholder="https://vibeshell.ai/v1"
+                  placeholder="https://openrouter.ai/api/v1"
                   className="w-full rounded-xl border border-[#DCD6C9] bg-[#FAF8F4] px-3.5 py-2.5 text-xs font-mono-num text-[#1A1917] placeholder:text-[#9E978D] focus:border-[#254EDB] focus:bg-white focus:outline-none"
                 />
                 <p className="text-[10.5px] text-[#7A746C]">
@@ -328,20 +273,9 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
 
               {/* Relay API Key (completely separate from Google Key) */}
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <label className="text-xs font-semibold text-[#1A1917]">
-                    {t('api.relayKeyLabel')}
-                  </label>
-                  <a
-                    href={PROVIDER_DEFAULTS.relay.keyUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 rounded-md border border-[#254EDB]/25 bg-[#254EDB]/8 hover:bg-[#254EDB]/15 px-2 py-0.5 text-[11px] font-semibold text-[#254EDB] transition"
-                  >
-                    {t('api.getVibeShellKey')}
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                </div>
+                <label className="text-xs font-semibold text-[#1A1917] block">
+                  {t('api.relayKeyLabel')}
+                </label>
                 <input
                   key="relay-api-key-input"
                   type="password"
@@ -367,11 +301,7 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
                 >
                   <span className="truncate text-left">
                     {t('api.relayModelsToggle', {
-                      model:
-                        profiles.relay.layerModel ||
-                        (profiles.relay.baseUrl.includes('vibeshell.ai')
-                          ? 'google/nano-banana-3-layer-decomposition'
-                          : t('api.fallbackImageModel')),
+                      model: profiles.relay.layerModel || t('api.fallbackImageModel'),
                     })}
                   </span>
                   {showAdvanced ? (
@@ -398,7 +328,7 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
                             relay: { ...p.relay, layerModel: e.target.value },
                           }))
                         }
-                        placeholder="google/nano-banana-3-layer-decomposition"
+                        placeholder={t('api.layerModelPlaceholder')}
                         className="w-full rounded-lg border border-[#DCD6C9] bg-[#FAF8F4] px-2.5 py-1.5 text-xs font-mono-num text-[#1A1917] focus:border-[#254EDB] focus:bg-white focus:outline-none"
                       />
                     </div>
@@ -458,7 +388,7 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
                       </span>
                     )}
                     <a
-                      href={PROVIDER_DEFAULTS.google.keyUrl}
+                      href={GOOGLE_KEY_URL}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 rounded-md border border-[#254EDB]/25 bg-[#254EDB]/8 hover:bg-[#254EDB]/15 px-2 py-0.5 text-[11px] font-semibold text-[#254EDB] transition"

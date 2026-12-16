@@ -18,9 +18,9 @@ import {
   X,
 } from 'lucide-react';
 import type { AvatarModel, HistoryRecordMeta, RigPart } from '../types/rig';
-import { PART_ROLE_META } from '../engine/presets';
+import { PART_ROLE_COLORS } from '../engine/presets';
 import { BUILTIN_PRESET_MODELS } from '../engine/defaultPreset';
-import { useI18n } from '../i18n/I18nContext';
+import { useI18n } from '../i18n';
 
 interface PartsLayerRailProps {
   model: AvatarModel;
@@ -59,12 +59,12 @@ export const PartsLayerRail: React.FC<PartsLayerRailProps> = ({
   className,
   onClose,
 }) => {
-  const { t, getPartDisplayName, getPresetDisplayName } = useI18n();
+  const { t, getPartDisplayName } = useI18n();
   const [regeneratingId, setRegeneratingId] = useState<string | null>(null);
   const [showSourcePreview, setShowSourcePreview] = useState(false);
   const [showQuickSwitcher, setShowQuickSwitcher] = useState(false);
 
-  const displayModelName = getPresetDisplayName(model.id, model.name);
+  const displayModelName = model.name;
 
   const sortedPartsDesc = [...model.parts].sort((a, b) => b.zIndex - a.zIndex);
   const visibleCount = model.parts.filter((p) => p.visible).length;
@@ -246,7 +246,7 @@ export const PartsLayerRail: React.FC<PartsLayerRailProps> = ({
             {/* Built-in Preset Options */}
             {BUILTIN_PRESET_MODELS.map((preset) => {
               const active = model.id === preset.id;
-              const presetLabel = getPresetDisplayName(preset.id, preset.name);
+              const presetLabel = preset.name;
               return (
                 <button
                   key={preset.id}
@@ -349,7 +349,6 @@ export const PartsLayerRail: React.FC<PartsLayerRailProps> = ({
       {/* Layer Stack */}
       <div className="flex-1 overflow-y-auto atelier-scroll p-2.5 space-y-1.5">
         {sortedPartsDesc.map((part) => {
-          const meta = PART_ROLE_META[part.role];
           const isHighlighted = highlightedPartId === part.id;
           const isRegen = regeneratingId === part.id;
           const partLabel = getPartDisplayName(part);
@@ -381,7 +380,7 @@ export const PartsLayerRail: React.FC<PartsLayerRailProps> = ({
                 <div className="flex items-center gap-1.5 min-w-0">
                   <span
                     className="w-2 h-2 rounded-xs shrink-0"
-                    style={{ backgroundColor: meta?.color || '#254EDB' }}
+                    style={{ backgroundColor: PART_ROLE_COLORS[part.role] || '#254EDB' }}
                   />
                   <span className="text-[12px] font-medium text-[#1A1917] truncate">
                     {partLabel}
