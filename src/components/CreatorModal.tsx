@@ -44,13 +44,14 @@ function isQuotaOrBillingError(errOrMsg: unknown): boolean {
       : errOrMsg instanceof Error
       ? errOrMsg.message
       : String(errOrMsg || '');
-  return /\b402\b|insufficient|quota|credit|balance|payment\s*required|billing|exceeded|out\s*of\s*funds|余额|额度|欠费|充值|积分不足|配额/i.test(
+  // The \u escapes are the relay's Chinese billing terms (balance, quota, arrears,
+  // top-up, insufficient points): its raw errors are passed through untranslated.
+  return /\b402\b|insufficient|quota|credit|balance|payment\s*required|billing|exceeded|out\s*of\s*funds|\u4f59\u989d|\u989d\u5ea6|\u6b20\u8d39|\u5145\u503c|\u79ef\u5206\u4e0d\u8db3|\u914d\u989d/i.test(
     msg
   );
 }
 import { localSmartDecompose } from '../engine/localDecomposer';
-import { useI18n } from '../i18n/I18nContext';
-import type { TranslationKey } from '../i18n/translations';
+import { useI18n } from '../i18n';
 import {
   type HeadRoiCrop,
   buildHeadRoiCrop,
@@ -94,7 +95,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
   onDraftSaved,
   onImportBundleFile,
 }) => {
-  const { locale, t, getPartDisplayName, getPresetDisplayName } = useI18n();
+  const { t, getPartDisplayName } = useI18n();
   const [tab, setTab] = useState<InputTab>('upload');
   const [prompt, setPrompt] = useState(CHARACTER_PROMPT_PRESETS[0].prompt);
   const [characterName, setCharacterName] = useState('');
@@ -314,7 +315,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
   };
 
   const handleRollRandomPrompt = () => {
-    const rolled = generateRandomCharacterPrompt(locale);
+    const rolled = generateRandomCharacterPrompt();
     setPrompt(rolled.prompt);
     setCharacterName(rolled.name);
     setErrorMsg(null);
@@ -470,7 +471,6 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
       const result = await decomposeCharacterStreamApi(
         {
           imageUrl: workingImage,
-          mode: engineMode,
           imageSize,
           removeBgFirst: false,
           aspectRatio: fullAspectRatio,
@@ -626,7 +626,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
         landmarks: finalLandmarks,
         createdWith: 'nano-banana-3',
         createdAt: Date.now(),
-        modelNote: `由 Nano Banana 3 (原生多层精细拆解${headRoiCrop ? ' · 头部特写对齐' : ''}) 拆解生成`,
+        modelNote: `Decomposed by Nano Banana 3 (native multi-layer${headRoiCrop ? ' · head close-up alignment' : ''})`,
       };
       setStreamedParts(verifiedParts);
       setCompletedModel(newModel);
@@ -781,15 +781,10 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
                       <ClipboardPaste className="w-3 h-3 text-[#254EDB]" />
                       Ctrl+V / ⌘V
                     </kbd>
-                    {t('creator.dropHint2') && <span>{t('creator.dropHint2')}</span>}
                   </p>
                   <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
                     {BUILTIN_PRESET_MODELS.map((preset) => {
-                      const shortName = getPresetDisplayName(
-                        preset.id,
-                        preset.name.replace(/\s*\([^)]*\)\s*$/, ''),
-                        true
-                      );
+                      const shortName = preset.name.replace(/\s*\([^)]*\)\s*$/, '');
                       return (
                         <button
                           key={preset.id}
@@ -812,21 +807,18 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
               ) : (
                 <div className="rounded-xl border border-[#E5E0D6] bg-white p-4 space-y-3">
                   <div className="flex flex-wrap gap-1.5">
-                    {CHARACTER_PROMPT_PRESETS.map((p, idx) => {
-                      const title = t(`promptPreset.${idx}` as TranslationKey);
-                      return (
-                        <button
-                          key={p.title}
-                          onClick={() => {
-                            setPrompt(p.prompt);
-                            setCharacterName(title);
-                          }}
-                          className="rounded-md border border-[#E2DDD3] bg-[#FAF8F4] hover:border-[#254EDB]/50 hover:bg-[#254EDB]/5 hover:text-[#254EDB] px-2.5 py-1 text-[11px] font-medium text-[#4C4843] transition cursor-pointer"
-                        >
-                          {title}
-                        </button>
-                      );
-                    })}
+                    {CHARACTER_PROMPT_PRESETS.map((p) => (
+                      <button
+                        key={p.title}
+                        onClick={() => {
+                          setPrompt(p.prompt);
+                          setCharacterName(p.title);
+                        }}
+                        className="rounded-md border border-[#E2DDD3] bg-[#FAF8F4] hover:border-[#254EDB]/50 hover:bg-[#254EDB]/5 hover:text-[#254EDB] px-2.5 py-1 text-[11px] font-medium text-[#4C4843] transition cursor-pointer"
+                      >
+                        {p.title}
+                      </button>
+                    ))}
                     <button
                       type="button"
                       data-testid="creator-random-prompt-btn"

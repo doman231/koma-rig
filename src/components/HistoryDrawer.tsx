@@ -18,7 +18,7 @@ import {
 import type { AvatarModel, HistoryRecordMeta, UploadDraftRecord } from '../types/rig';
 import { BUILTIN_PRESET_MODELS } from '../engine/defaultPreset';
 import { formatBytes } from '../services/historyStorage';
-import { useI18n } from '../i18n/I18nContext';
+import { useI18n } from '../i18n';
 
 interface HistoryDrawerProps {
   open: boolean;
@@ -69,7 +69,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
   onDeleteUploadDraft,
   onOpenCreator,
 }) => {
-  const { t, getPresetDisplayName, formatRelativeTime } = useI18n();
+  const { t, formatRelativeTime } = useI18n();
   const [query, setQuery] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
@@ -562,7 +562,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
             <div className="space-y-2">
               {BUILTIN_PRESET_MODELS.map((preset) => {
                 const isPresetActive = activeModel.id === preset.id;
-                const presetLabel = getPresetDisplayName(preset.id, preset.name);
+                const presetLabel = preset.name;
                 return (
                   <div
                     key={preset.id}

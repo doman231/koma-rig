@@ -19,14 +19,13 @@ import {
   type ApiProviderMode,
   type StoredApiProfiles,
   PROVIDER_DEFAULTS,
-  RELAY_PRESETS,
   getActiveApiConfig,
   getDefaultProfiles,
   getStoredApiProfiles,
   setStoredApiProfiles,
   testConnectionApi,
 } from '../services/api';
-import { useI18n } from '../i18n/I18nContext';
+import { useI18n } from '../i18n';
 
 interface ApiSettingsModalProps {
   open: boolean;
@@ -275,39 +274,28 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
                   <label className="text-xs font-semibold text-[#1A1917]">
                     {t('api.relayBaseUrl')}
                   </label>
-                  <div className="flex items-center gap-1.5">
-                    {RELAY_PRESETS.map((preset) => {
-                      const active = profiles.relay.baseUrl.replace(/\/+$/, '') === preset.baseUrl;
-                      const presetLabel = preset.baseUrl.includes('vibeshell.ai')
-                        ? t('api.relayPresetDefault')
-                        : preset.label;
-                      return (
-                        <button
-                          key={preset.baseUrl}
-                          type="button"
-                          onClick={() =>
-                            setProfiles((p) => ({
-                              ...p,
-                              relay: {
-                                ...p.relay,
-                                baseUrl: preset.baseUrl,
-                                layerModel: preset.layerModel,
-                                imageModel: preset.imageModel,
-                                visionModel: preset.visionModel,
-                              },
-                            }))
-                          }
-                          className={`rounded-md border px-2 py-0.5 text-[10.5px] font-medium transition cursor-pointer ${
-                            active
-                              ? 'border-[#254EDB]/40 bg-[#254EDB]/10 text-[#254EDB]'
-                              : 'border-[#DFD9CE] bg-[#FAF8F4] text-[#5D5851] hover:border-[#254EDB]/40'
-                          }`}
-                        >
-                          {presetLabel}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setProfiles((p) => ({
+                        ...p,
+                        relay: {
+                          ...p.relay,
+                          baseUrl: PROVIDER_DEFAULTS.relay.baseUrl,
+                          layerModel: PROVIDER_DEFAULTS.relay.layerModel,
+                          imageModel: PROVIDER_DEFAULTS.relay.imageModel,
+                          visionModel: PROVIDER_DEFAULTS.relay.visionModel,
+                        },
+                      }))
+                    }
+                    className={`rounded-md border px-2 py-0.5 text-[10.5px] font-medium transition cursor-pointer ${
+                      profiles.relay.baseUrl.replace(/\/+$/, '') === PROVIDER_DEFAULTS.relay.baseUrl
+                        ? 'border-[#254EDB]/40 bg-[#254EDB]/10 text-[#254EDB]'
+                        : 'border-[#DFD9CE] bg-[#FAF8F4] text-[#5D5851] hover:border-[#254EDB]/40'
+                    }`}
+                  >
+                    {t('api.relayPresetDefault')}
+                  </button>
                 </div>
                 <input
                   type="url"

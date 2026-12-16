@@ -11,7 +11,7 @@ export interface ApiConnectionConfig {
   visionModel: string;
 }
 
-export interface RelayProfile {
+interface RelayProfile {
   apiKey: string;
   baseUrl: string;
   imageModel: string;
@@ -19,7 +19,7 @@ export interface RelayProfile {
   visionModel: string;
 }
 
-export interface GoogleProfile {
+interface GoogleProfile {
   apiKey: string;
   imageModel: string;
   visionModel: string;
@@ -31,61 +31,25 @@ export interface StoredApiProfiles {
   google: GoogleProfile;
 }
 
-const LEGACY_KEY_STORAGE = 'nano_live2d_gemini_api_key';
-const LEGACY_CONFIG_V3 = 'nano_live2d_api_config_v3';
 const PROFILES_STORAGE = 'nano_live2d_api_profiles_v4';
-
-export const RELAY_PRESETS = [
-  {
-    label: 'VibeShell（默认）',
-    baseUrl: 'https://vibeshell.ai/v1',
-    layerModel: 'google/nano-banana-3-layer-decomposition',
-    imageModel: 'google/gemini-nano-banana-3',
-    visionModel: 'deepseek/deepseek-v4.1-flash-1017',
-  },
-];
 
 export const PROVIDER_DEFAULTS: Record<
   ApiProviderMode,
-  {
-    label: string;
-    shortLabel: string;
-    baseUrl: string;
-    layerModel: string;
-    imageModel: string;
-    visionModel: string;
-    keyUrl: string;
-    keyUrlLabel: string;
-    keyPlaceholder: string;
-    baseUrlPlaceholder: string;
-    desc: string;
-  }
+  { baseUrl: string; layerModel: string; imageModel: string; visionModel: string; keyUrl: string }
 > = {
   relay: {
-    label: 'VibeShell / 兼容中转站',
-    shortLabel: 'VibeShell中转',
     baseUrl: 'https://vibeshell.ai/v1',
     layerModel: 'google/nano-banana-3-layer-decomposition',
     imageModel: 'google/gemini-nano-banana-3',
     visionModel: 'deepseek/deepseek-v4.1-flash-1017',
     keyUrl: 'https://vibeshell.ai/relay/',
-    keyUrlLabel: '前往 VibeShell 领取免费额度',
-    keyPlaceholder: 'sk-vs-...',
-    baseUrlPlaceholder: 'https://vibeshell.ai/v1',
-    desc: '默认接入 VibeShell 中转站（https://vibeshell.ai/v1，注册即赠免费体验额度），使用 Gemini 4 + google/nano-banana-3-layer-decomposition 进行动态递归多图层拆解，配合 google/gemini-nano-banana-3 生成立绘与闭眼/张嘴差分。',
   },
   google: {
-    label: 'Google 官方 Gemini API',
-    shortLabel: 'Google官方',
     baseUrl: 'https://generativelanguage.googleapis.com',
     layerModel: '',
     imageModel: 'gemini-nano-banana-3',
     visionModel: 'gemini-3.8-flash',
     keyUrl: 'https://aistudio.google.com/apikey',
-    keyUrlLabel: '前往 Google AI Studio 获取 Key',
-    keyPlaceholder: 'AIzaSy...',
-    baseUrlPlaceholder: 'https://generativelanguage.googleapis.com',
-    desc: '直连 Google Gemini 官方接口，通过 Interactions API 原生支持 Nano Banana 3 透明 PNG 与图层拆解。',
   },
 };
 
@@ -151,38 +115,6 @@ export function getStoredApiProfiles(): StoredApiProfiles {
         },
       };
     }
-
-    // One-time migration from v3 or legacy single-key storage (strictly separated by key type)
-    const v3Raw = localStorage.getItem(LEGACY_CONFIG_V3);
-    if (v3Raw) {
-      const p = JSON.parse(v3Raw);
-      const isGoogle = p?.provider === 'google';
-      const key = typeof p?.apiKey === 'string' ? p.apiKey.trim() : '';
-      return {
-        activeProvider: isGoogle ? 'google' : 'relay',
-        relay: {
-          ...defaults.relay,
-          apiKey: isGoogle ? '' : key,
-          baseUrl: !isGoogle && p?.baseUrl ? p.baseUrl : defaults.relay.baseUrl,
-          imageModel: !isGoogle && p?.imageModel ? p.imageModel : defaults.relay.imageModel,
-          visionModel: !isGoogle && p?.visionModel ? p.visionModel : defaults.relay.visionModel,
-        },
-        google: {
-          ...defaults.google,
-          apiKey: isGoogle ? key : '',
-          imageModel: isGoogle && p?.imageModel ? p.imageModel : defaults.google.imageModel,
-          visionModel: isGoogle && p?.visionModel ? p.visionModel : defaults.google.visionModel,
-        },
-      };
-    }
-
-    const legacyKey = (localStorage.getItem(LEGACY_KEY_STORAGE) || '').trim();
-    if (legacyKey) {
-      if (legacyKey.startsWith('AIza')) {
-        return { ...defaults, activeProvider: 'google', google: { ...defaults.google, apiKey: legacyKey } };
-      }
-      return { ...defaults, activeProvider: 'relay', relay: { ...defaults.relay, apiKey: legacyKey } };
-    }
   } catch {
     // ignore storage errors
   }
@@ -235,12 +167,8 @@ export function getActiveApiConfig(profiles?: StoredApiProfiles): ApiConnectionC
   };
 }
 
-export function getStoredApiConfig(): ApiConnectionConfig {
-  return getActiveApiConfig();
-}
-
 function buildHeaders(override?: ApiConnectionConfig): HeadersInit {
-  const cfg = override || getStoredApiConfig();
+  const cfg = override || getActiveApiConfig();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'x-api-provider': cfg.provider,
@@ -265,7 +193,7 @@ export interface HealthResponse {
 
 export async function checkApiHealth(): Promise<HealthResponse> {
   const res = await fetch('/api/health', { headers: buildHeaders() });
-  if (!res.ok) throw new Error('API 服务不可用');
+  if (!res.ok) throw new Error('API service unavailable');
   return res.json();
 }
 
@@ -285,7 +213,7 @@ export async function testConnectionApi(cfg: ApiConnectionConfig): Promise<{
   });
   const data = await res.json();
   if (!res.ok || !data?.ok) {
-    throw new Error(data?.error || '连接测试失败');
+    throw new Error(data?.error || 'Connection test failed');
   }
   return data;
 }
@@ -302,7 +230,7 @@ export async function generateCharacterApi(params: {
   });
   const data = await res.json();
   if (!res.ok) {
-    throw new Error(data?.error || '生成角色立绘失败');
+    throw new Error(data?.error || 'Failed to generate character art');
   }
   return data;
 }
@@ -310,12 +238,12 @@ export async function generateCharacterApi(params: {
 async function ensureImageDataUrl(url: string): Promise<string> {
   if (!url || url.startsWith('data:')) return url;
   const res = await fetch(url);
-  if (!res.ok) throw new Error(`无法读取源图片 (${res.status})`);
+  if (!res.ok) throw new Error(`Could not read the source image (${res.status})`);
   const blob = await res.blob();
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error('无法编码源图片'));
+    reader.onerror = () => reject(new Error('Could not encode the source image'));
     reader.readAsDataURL(blob);
   });
 }
@@ -336,7 +264,7 @@ export async function removeBackgroundApi(
   });
   const data = await res.json();
   if (!res.ok) {
-    throw new Error(data?.error || '透明抠图失败');
+    throw new Error(data?.error || 'Background removal failed');
   }
   return data;
 }
@@ -359,7 +287,7 @@ export async function detectLandmarksApi(
   });
   const data = await res.json();
   if (!res.ok) {
-    throw new Error(data?.error || '锚点检测失败');
+    throw new Error(data?.error || 'Landmark detection failed');
   }
   return data;
 }
@@ -367,7 +295,6 @@ export async function detectLandmarksApi(
 export async function decomposeCharacterStreamApi(
   payload: {
     imageUrl: string;
-    mode: 'native-layered' | 'full-parts';
     imageSize?: '1K' | '2K';
     removeBgFirst?: boolean;
     aspectRatio?: string;
@@ -403,7 +330,7 @@ export async function decomposeCharacterStreamApi(
   });
 
   if (!res.ok) {
-    let errMsg = '拆件请求失败';
+    let errMsg = 'Decomposition request failed';
     try {
       const json = await res.json();
       if (json?.error) errMsg = json.error;
@@ -414,7 +341,7 @@ export async function decomposeCharacterStreamApi(
   }
 
   const reader = res.body?.getReader();
-  if (!reader) throw new Error('无法读取服务端流式响应');
+  if (!reader) throw new Error('Could not read the server response stream');
 
   const decoder = new TextDecoder();
   let buffer = '';
@@ -442,7 +369,7 @@ export async function decomposeCharacterStreamApi(
       onEvent(ev);
 
       if (ev.stage === 'error' || ev.error) {
-        throw new Error(ev.error || 'Nano Banana 3 拆件出错');
+        throw new Error(ev.error || 'Nano Banana 3 decomposition failed');
       }
       if (ev.stage === 'complete' && ev.parts && ev.landmarks) {
         finalResult = {
@@ -456,7 +383,7 @@ export async function decomposeCharacterStreamApi(
   }
 
   if (!finalResult) {
-    throw new Error('拆件流提前结束，未收到完整部件结果。');
+    throw new Error('The decomposition stream ended early without a complete result.');
   }
   return finalResult;
 }
@@ -481,7 +408,7 @@ export async function regeneratePartApi(
   });
   const data = await res.json();
   if (!res.ok) {
-    throw new Error(data?.error || '单部件重绘失败');
+    throw new Error(data?.error || 'Failed to redraw part');
   }
   return data;
 }

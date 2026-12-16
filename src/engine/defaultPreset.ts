@@ -1,16 +1,16 @@
 import type { AvatarModel } from '../types/rig';
 import { ROSE_PRESET_MODEL } from './rosePreset';
 
-export const GOTHIC_PRESET_MODEL: AvatarModel = {
+const GOTHIC_PRESET_MODEL: AvatarModel = {
   id: 'preset-gothic-twintail-atelier',
-  name: '哥特双马尾少女 (12层精细拆件)',
+  name: 'Gothic Twin-Tail Girl (12-Layer Rig)',
   sourceImageUrl: '/presets/gothic/full.png',
   width: 864,
   height: 1152,
   createdWith: 'nano-banana-3',
   createdAt: Date.parse('2026-12-09T08:59:22.392Z'),
   modelNote:
-    '由 Nano Banana 3 (精细逐层拆解) 生成的 12 层透明 RGBA 半身 Live2D 示例（含独立左右双马尾弹簧物理、前刘海/鬓角、闭眼与张嘴口型差分）',
+    '12-layer transparent RGBA half-body Live2D demo decomposed layer by layer with Nano Banana 3 (separate left/right twin-tail spring physics, front bangs / side locks, closed-eye and open-mouth layers)',
   landmarks: {
     headPivot: { x: 0.5, y: 0.54 },
     headCenter: { x: 0.5, y: 0.36 },
@@ -30,7 +30,7 @@ export const GOTHIC_PRESET_MODEL: AvatarModel = {
   parts: [
     {
       id: 'gothic_back_hair',
-      name: '后发',
+      name: 'Back Hair',
       role: 'back_hair',
       imageUrl: '/presets/gothic/back_hair.png',
       zIndex: 10,
@@ -47,7 +47,7 @@ export const GOTHIC_PRESET_MODEL: AvatarModel = {
     },
     {
       id: 'gothic_twin_tail_l',
-      name: '左双马尾/侧发',
+      name: 'Left Twin-Tail / Side Hair',
       role: 'twin_tail_l',
       imageUrl: '/presets/gothic/twin_tail_l.png',
       zIndex: 15,
@@ -64,7 +64,7 @@ export const GOTHIC_PRESET_MODEL: AvatarModel = {
     },
     {
       id: 'gothic_twin_tail_r',
-      name: '右双马尾/侧发',
+      name: 'Right Twin-Tail / Side Hair',
       role: 'twin_tail_r',
       imageUrl: '/presets/gothic/twin_tail_r.png',
       zIndex: 16,
@@ -81,7 +81,7 @@ export const GOTHIC_PRESET_MODEL: AvatarModel = {
     },
     {
       id: 'gothic_body',
-      name: '身体/服装',
+      name: 'Body / Outfit',
       role: 'body',
       imageUrl: '/presets/gothic/body.png',
       zIndex: 25,
@@ -98,7 +98,7 @@ export const GOTHIC_PRESET_MODEL: AvatarModel = {
     },
     {
       id: 'gothic_head_base',
-      name: '脸部基底',
+      name: 'Head Base',
       role: 'head_base',
       imageUrl: '/presets/gothic/head_base.png',
       zIndex: 40,
@@ -115,7 +115,7 @@ export const GOTHIC_PRESET_MODEL: AvatarModel = {
     },
     {
       id: 'gothic_eye_l',
-      name: '左眼',
+      name: 'Left Eye',
       role: 'eye_l',
       imageUrl: '/presets/gothic/eye_l.png',
       zIndex: 50,
@@ -132,7 +132,7 @@ export const GOTHIC_PRESET_MODEL: AvatarModel = {
     },
     {
       id: 'gothic_eye_r',
-      name: '右眼',
+      name: 'Right Eye',
       role: 'eye_r',
       imageUrl: '/presets/gothic/eye_r.png',
       zIndex: 51,
@@ -149,7 +149,7 @@ export const GOTHIC_PRESET_MODEL: AvatarModel = {
     },
     {
       id: 'gothic_eye_closed',
-      name: '闭眼表情层',
+      name: 'Closed Eyes',
       role: 'eye_closed',
       imageUrl: '/presets/gothic/eye_closed.png',
       zIndex: 54,
@@ -166,7 +166,7 @@ export const GOTHIC_PRESET_MODEL: AvatarModel = {
     },
     {
       id: 'gothic_mouth',
-      name: '嘴巴(闭)',
+      name: 'Mouth (Closed)',
       role: 'mouth',
       imageUrl: '/presets/gothic/mouth.png',
       zIndex: 56,
@@ -183,7 +183,7 @@ export const GOTHIC_PRESET_MODEL: AvatarModel = {
     },
     {
       id: 'gothic_mouth_open',
-      name: '嘴巴(张开)',
+      name: 'Mouth (Open)',
       role: 'mouth_open',
       imageUrl: '/presets/gothic/mouth_open.png',
       zIndex: 57,
@@ -200,7 +200,7 @@ export const GOTHIC_PRESET_MODEL: AvatarModel = {
     },
     {
       id: 'gothic_eyebrows',
-      name: '眉毛',
+      name: 'Eyebrows',
       role: 'eyebrows',
       imageUrl: '/presets/gothic/eyebrows.png',
       zIndex: 58,
@@ -217,7 +217,7 @@ export const GOTHIC_PRESET_MODEL: AvatarModel = {
     },
     {
       id: 'gothic_front_hair',
-      name: '前刘海/鬓角',
+      name: 'Front Bangs / Side Locks',
       role: 'front_hair',
       imageUrl: '/presets/gothic/front_hair.png',
       zIndex: 70,
@@ -235,16 +235,16 @@ export const GOTHIC_PRESET_MODEL: AvatarModel = {
   ],
 };
 
-export const CYBER_PRESET_MODEL: AvatarModel = {
+const CYBER_PRESET_MODEL: AvatarModel = {
   id: 'preset-cyber-silver-atelier',
-  name: '赛博机能银发少女 (10层精细拆件)',
+  name: 'Cyber Silver-Haired Girl (10-Layer Rig)',
   sourceImageUrl: '/presets/cyber/full.png',
   width: 864,
   height: 1152,
   createdWith: 'nano-banana-3',
   createdAt: Date.parse('2026-12-09T13:25:01.345Z'),
   modelNote:
-    '由 Nano Banana 3 (精细逐层拆解 + 遮挡补全) 生成的 10 层透明 RGBA 赛博机能风 Live2D 示例',
+    '10-layer transparent RGBA cyber-techwear Live2D demo decomposed layer by layer with Nano Banana 3 (occluded areas filled in)',
   landmarks: {
     headPivot: { x: 0.5, y: 0.44 },
     headCenter: { x: 0.5, y: 0.28 },
@@ -264,7 +264,7 @@ export const CYBER_PRESET_MODEL: AvatarModel = {
   parts: [
     {
       id: 'cyber_back_hair',
-      name: '后发',
+      name: 'Back Hair',
       role: 'back_hair',
       imageUrl: '/presets/cyber/back_hair.png',
       zIndex: 10,
@@ -281,7 +281,7 @@ export const CYBER_PRESET_MODEL: AvatarModel = {
     },
     {
       id: 'cyber_body',
-      name: '身体/服装',
+      name: 'Body / Outfit',
       role: 'body',
       imageUrl: '/presets/cyber/body.png',
       zIndex: 25,
@@ -298,7 +298,7 @@ export const CYBER_PRESET_MODEL: AvatarModel = {
     },
     {
       id: 'cyber_head_base',
-      name: '脸部基底',
+      name: 'Head Base',
       role: 'head_base',
       imageUrl: '/presets/cyber/head_base.png',
       zIndex: 40,
@@ -315,7 +315,7 @@ export const CYBER_PRESET_MODEL: AvatarModel = {
     },
     {
       id: 'cyber_eye_l',
-      name: '左眼',
+      name: 'Left Eye',
       role: 'eye_l',
       imageUrl: '/presets/cyber/eye_l.png',
       zIndex: 50,
@@ -332,7 +332,7 @@ export const CYBER_PRESET_MODEL: AvatarModel = {
     },
     {
       id: 'cyber_eye_r',
-      name: '右眼',
+      name: 'Right Eye',
       role: 'eye_r',
       imageUrl: '/presets/cyber/eye_r.png',
       zIndex: 51,
@@ -349,7 +349,7 @@ export const CYBER_PRESET_MODEL: AvatarModel = {
     },
     {
       id: 'cyber_eye_closed',
-      name: '闭眼表情层',
+      name: 'Closed Eyes',
       role: 'eye_closed',
       imageUrl: '/presets/cyber/eye_closed.png',
       zIndex: 54,
@@ -366,7 +366,7 @@ export const CYBER_PRESET_MODEL: AvatarModel = {
     },
     {
       id: 'cyber_mouth',
-      name: '嘴巴(闭)',
+      name: 'Mouth (Closed)',
       role: 'mouth',
       imageUrl: '/presets/cyber/mouth.png',
       zIndex: 56,
@@ -383,7 +383,7 @@ export const CYBER_PRESET_MODEL: AvatarModel = {
     },
     {
       id: 'cyber_mouth_open',
-      name: '嘴巴(张开)',
+      name: 'Mouth (Open)',
       role: 'mouth_open',
       imageUrl: '/presets/cyber/mouth_open.png',
       zIndex: 57,
@@ -400,7 +400,7 @@ export const CYBER_PRESET_MODEL: AvatarModel = {
     },
     {
       id: 'cyber_eyebrows',
-      name: '眉毛',
+      name: 'Eyebrows',
       role: 'eyebrows',
       imageUrl: '/presets/cyber/eyebrows.png',
       zIndex: 58,
@@ -417,7 +417,7 @@ export const CYBER_PRESET_MODEL: AvatarModel = {
     },
     {
       id: 'cyber_front_hair',
-      name: '前刘海/鬓角',
+      name: 'Front Bangs / Side Locks',
       role: 'front_hair',
       imageUrl: '/presets/cyber/front_hair.png',
       zIndex: 70,
@@ -450,6 +450,3 @@ export function isBuiltinPresetId(id: string): boolean {
 export function getBuiltinPresetById(id: string): AvatarModel | undefined {
   return BUILTIN_PRESET_MODELS.find((m) => m.id === id);
 }
-
-// Backwards-compatible export alias
-export const SAKURA_PRESET_MODEL = DEFAULT_PRESET_MODEL;

@@ -20,7 +20,7 @@ export function createInitialPhysicsState(): PhysicsState {
 }
 
 /**
- * Trigger a cute vertical bounce ("ぴょん") impulse with secondary hair, skirt & bust recoil.
+ * Trigger a cute vertical bounce impulse with secondary hair, skirt & bust recoil.
  */
 export function triggerBounceImpulse(state: PhysicsState, strength = 1.0): void {
   state.bounce.velY = -1.75 * strength;

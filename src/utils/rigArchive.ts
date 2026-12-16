@@ -33,7 +33,7 @@ const VALID_ROLES = new Set<PartRole>([
 async function fetchBlob(url: string): Promise<Blob> {
   const res = await fetch(url);
   if (!res.ok) {
-    throw new Error(`无法读取素材资源 (${res.status})`);
+    throw new Error(`Could not read asset (${res.status})`);
   }
   return res.blob();
 }
@@ -144,7 +144,7 @@ export async function exportRigBundleZip(model: AvatarModel): Promise<void> {
  */
 export async function exportHistoryBackupZip(models: AvatarModel[]): Promise<void> {
   if (models.length === 0) {
-    throw new Error('当前没有可导出的历史角色记录');
+    throw new Error('There are no saved characters to export');
   }
 
   const zip = new JSZip();
@@ -303,18 +303,18 @@ async function parseSingleModelFromZip(
   const manifestPath = joinZipPath(prefix, 'rig.model.json');
   const manifestEntry = zip.file(manifestPath);
   if (!manifestEntry) {
-    throw new Error(`压缩包内缺少 ${manifestPath}`);
+    throw new Error(`The archive is missing ${manifestPath}`);
   }
 
   let rigJson: any;
   try {
     rigJson = JSON.parse(await manifestEntry.async('text'));
   } catch {
-    throw new Error('rig.model.json 格式损坏，无法解析 JSON。');
+    throw new Error('rig.model.json is corrupted and could not be parsed.');
   }
 
   if (!Array.isArray(rigJson?.parts) || rigJson.parts.length === 0) {
-    throw new Error('rig.model.json 中未包含任何有效部件图层。');
+    throw new Error('rig.model.json does not contain any valid part layers.');
   }
 
   const parts: RigPart[] = [];
@@ -332,7 +332,7 @@ async function parseSingleModelFromZip(
 
     parts.push({
       id: typeof rawPart?.id === 'string' && rawPart.id.trim() ? rawPart.id.trim() : `part_${i}_${Date.now()}`,
-      name: typeof rawPart?.name === 'string' && rawPart.name.trim() ? rawPart.name.trim() : `部件 ${i + 1}`,
+      name: typeof rawPart?.name === 'string' && rawPart.name.trim() ? rawPart.name.trim() : `Part ${i + 1}`,
       role: normalizeRole(rawPart?.role),
       imageUrl,
       zIndex: asNumber(rawPart?.zIndex, (i + 1) * 10),
@@ -351,7 +351,7 @@ async function parseSingleModelFromZip(
   }
 
   if (parts.length === 0) {
-    throw new Error('未能从资产包中加载到有效的部件 PNG 图片。');
+    throw new Error('No valid part PNG images could be loaded from the bundle.');
   }
 
   const sourceImageUrl =
@@ -380,7 +380,7 @@ async function parseSingleModelFromZip(
     landmarks: normalizeLandmarks(rigJson?.landmarks),
     createdWith: normalizeSource(rigJson?.createdWith),
     createdAt: normalizeCreatedAt(rigJson?.createdAt),
-    modelNote: typeof rigJson?.modelNote === 'string' ? rigJson.modelNote : '从 KomaRig 资产包导入',
+    modelNote: typeof rigJson?.modelNote === 'string' ? rigJson.modelNote : 'Imported from a KomaRig bundle',
   };
 }
 
@@ -389,25 +389,25 @@ function parseSingleModelFromJson(rawText: string, fallbackName: string): Avatar
   try {
     rigJson = JSON.parse(rawText);
   } catch {
-    throw new Error('JSON 文件格式无效，无法解析。');
+    throw new Error('The JSON file is invalid and could not be parsed.');
   }
 
   if (!Array.isArray(rigJson?.parts) || rigJson.parts.length === 0) {
-    throw new Error('该 JSON 文件不是有效的 KomaRig 模型描述文件。');
+    throw new Error('This JSON file is not a valid KomaRig model file.');
   }
 
   const hasFileRefsOnly = rigJson.parts.every(
     (p: any) => !p?.imageUrl && typeof p?.file === 'string'
   );
   if (hasFileRefsOnly) {
-    throw new Error('该 rig.model.json 仅包含元数据，请导入完整的 .zip 资产压缩包（含 parts 图片）。');
+    throw new Error('This rig.model.json only contains metadata. Import the full .zip bundle (with part images) instead.');
   }
 
   const parts: RigPart[] = rigJson.parts
     .filter((p: any) => typeof p?.imageUrl === 'string' && p.imageUrl.trim())
     .map((rawPart: any, i: number) => ({
       id: typeof rawPart?.id === 'string' && rawPart.id.trim() ? rawPart.id.trim() : `part_${i}_${Date.now()}`,
-      name: typeof rawPart?.name === 'string' && rawPart.name.trim() ? rawPart.name.trim() : `部件 ${i + 1}`,
+      name: typeof rawPart?.name === 'string' && rawPart.name.trim() ? rawPart.name.trim() : `Part ${i + 1}`,
       role: normalizeRole(rawPart?.role),
       imageUrl: rawPart.imageUrl.trim(),
       zIndex: asNumber(rawPart?.zIndex, (i + 1) * 10),
@@ -425,7 +425,7 @@ function parseSingleModelFromJson(rawText: string, fallbackName: string): Avatar
     }));
 
   if (parts.length === 0) {
-    throw new Error('JSON 文件中没有内联图片数据，请导入完整的 .zip 资产包。');
+    throw new Error('The JSON file has no inline image data. Import the full .zip bundle instead.');
   }
 
   return {
@@ -444,7 +444,7 @@ function parseSingleModelFromJson(rawText: string, fallbackName: string): Avatar
     landmarks: normalizeLandmarks(rigJson?.landmarks),
     createdWith: normalizeSource(rigJson?.createdWith),
     createdAt: normalizeCreatedAt(rigJson?.createdAt),
-    modelNote: typeof rigJson?.modelNote === 'string' ? rigJson.modelNote : '从 JSON 模型导入',
+    modelNote: typeof rigJson?.modelNote === 'string' ? rigJson.modelNote : 'Imported from a JSON model',
   };
 }
 
@@ -458,7 +458,7 @@ export type ImportBundleResult =
  */
 export async function importRigFromFile(file: File): Promise<ImportBundleResult> {
   const lowerName = file.name.toLowerCase();
-  const baseName = file.name.replace(/(_parts)?\.(zip|json)$/i, '') || '导入角色';
+  const baseName = file.name.replace(/(_parts)?\.(zip|json)$/i, '') || 'Imported Character';
 
   if (lowerName.endsWith('.json')) {
     const text = await file.text();
@@ -472,7 +472,7 @@ export async function importRigFromFile(file: File): Promise<ImportBundleResult>
   try {
     zip = await JSZip.loadAsync(file);
   } catch {
-    throw new Error('无法读取该文件，请上传有效的 KomaRig .zip 资产包或备份压缩包。');
+    throw new Error('Could not read this file. Upload a valid KomaRig .zip bundle or backup archive.');
   }
 
   // 1. Check for multi-model history backup archive
@@ -483,10 +483,10 @@ export async function importRigFromFile(file: File): Promise<ImportBundleResult>
     try {
       manifest = JSON.parse(manifestRaw);
     } catch {
-      throw new Error('history.manifest.json 格式损坏。');
+      throw new Error('history.manifest.json is corrupted.');
     }
     if (!Array.isArray(manifest?.models) || manifest.models.length === 0) {
-      throw new Error('历史备份包内没有任何角色记录。');
+      throw new Error('The history backup contains no characters.');
     }
 
     const models: AvatarModel[] = [];
@@ -498,7 +498,7 @@ export async function importRigFromFile(file: File): Promise<ImportBundleResult>
         const parsed = await parseSingleModelFromZip(
           zip,
           modelPrefix,
-          item.name || `导入角色 ${i + 1}`
+          item.name || `Imported Character ${i + 1}`
         );
         models.push(parsed);
       } catch {
@@ -507,7 +507,7 @@ export async function importRigFromFile(file: File): Promise<ImportBundleResult>
     }
 
     if (models.length === 0) {
-      throw new Error('历史备份包中的角色数据无法解析。');
+      throw new Error('The characters in the history backup could not be parsed.');
     }
     return { kind: 'history', models };
   }
@@ -515,7 +515,7 @@ export async function importRigFromFile(file: File): Promise<ImportBundleResult>
   // 2. Single model bundle (`rig.model.json`)
   const singleEntry = findEntryByFilename(zip, 'rig.model.json');
   if (!singleEntry) {
-    throw new Error('压缩包内未找到 rig.model.json 或 history.manifest.json，请确认这是 KomaRig 导出的资产包。');
+    throw new Error('No rig.model.json or history.manifest.json found in the archive. Make sure it was exported by KomaRig.');
   }
 
   const model = await parseSingleModelFromZip(zip, singleEntry.prefix, baseName);

@@ -2,7 +2,6 @@ import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } f
 import type {
   AvatarLandmarks,
   AvatarModel,
-  MocapFrame,
   MotionId,
   RigParams,
   ViewerSettings,
@@ -14,7 +13,7 @@ import {
   stepPhysics,
   triggerBounceImpulse,
 } from '../engine/physics';
-import { evaluateOrganicIdle } from '../engine/idleChoreographer';
+import { evaluateOrganicIdle } from '../engine/organicIdle';
 import { MOTION_PRESETS } from '../engine/presets';
 import {
   StageVideoRecorder,
@@ -22,8 +21,8 @@ import {
   type RecordingStartInfo,
 } from '../utils/stageRecorder';
 import type { AudioLipSyncEngine } from '../utils/audioLipSync';
-import { useI18n } from '../i18n/I18nContext';
-import type { TranslationKey } from '../i18n/translations';
+import { useI18n } from '../i18n';
+import type { StringKey } from '../i18n';
 
 export interface Live2DStageHandle {
   startRecording: () => RecordingStartInfo;
@@ -47,16 +46,6 @@ interface Live2DStageProps {
   onMotionComplete: (motionId: MotionId) => void;
 }
 
-declare global {
-  interface Window {
-    __NANO_LIVE2D_BUS__?: {
-      pushFrame: (frame: MocapFrame) => void;
-      clearExternal: () => void;
-      getLastParams: () => RigParams;
-    };
-  }
-}
-
 type LandmarkPinKey =
   | 'headPivot'
   | 'headCenter'
@@ -67,7 +56,7 @@ type LandmarkPinKey =
   | 'hairRootR'
   | 'bustCenter';
 
-const LANDMARK_PINS: Array<{ key: LandmarkPinKey; labelKey: TranslationKey; color: string }> = [
+const LANDMARK_PINS: Array<{ key: LandmarkPinKey; labelKey: StringKey; color: string }> = [
   { key: 'headPivot', labelKey: 'pin.headPivot', color: '#e85d2a' },
   { key: 'headCenter', labelKey: 'pin.headCenter', color: '#254edb' },
   { key: 'leftEye', labelKey: 'pin.leftEye', color: '#0d9488' },
@@ -129,7 +118,6 @@ export const Live2DStage = forwardRef<Live2DStageHandle, Live2DStageProps>(funct
   const physicsRef = useRef(createInitialPhysicsState());
   const idleMicroWeightRef = useRef(1);
   const smoothParamsRef = useRef<RigParams>({ ...manualParams });
-  const externalMocapRef = useRef<{ frame: MocapFrame; receivedAt: number } | null>(null);
   const recorderRef = useRef<StageVideoRecorder | null>(null);
   const lastBounceCycleRef = useRef<number>(-1);
   // Multi-touch pinch-to-zoom & two-finger pan tracking
@@ -220,24 +208,6 @@ export const Live2DStage = forwardRef<Live2DStageHandle, Live2DStageProps>(funct
     prevHasBounceRef.current = hasBounce;
   }, [activeMotions]);
 
-  // Register global Phase-2 Motion Capture Bus (for future webcam / MediaPipe FaceLandmarker)
-  useEffect(() => {
-    window.__NANO_LIVE2D_BUS__ = {
-      pushFrame(frame: MocapFrame) {
-        externalMocapRef.current = { frame, receivedAt: performance.now() };
-      },
-      clearExternal() {
-        externalMocapRef.current = null;
-      },
-      getLastParams() {
-        return { ...smoothParamsRef.current };
-      },
-    };
-    return () => {
-      delete window.__NANO_LIVE2D_BUS__;
-    };
-  }, []);
-
   // Initialize WebGL Renderer & main animation loop
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -321,13 +291,13 @@ export const Live2DStage = forwardRef<Live2DStageHandle, Live2DStageProps>(funct
       if (idleMicroWeightRef.current > 0.005) {
         const micro = evaluateOrganicIdle(now * 0.001);
         const mw = idleMicroWeightRef.current * (activeMotionsRef.current.length > 0 ? 0.35 : 0.65);
-        if (micro.angleX !== undefined) target.angleX = Math.max(-30, Math.min(30, target.angleX + micro.angleX * mw));
-        if (micro.angleY !== undefined) target.angleY = Math.max(-30, Math.min(30, target.angleY + micro.angleY * mw));
-        if (micro.angleZ !== undefined) target.angleZ = Math.max(-30, Math.min(30, target.angleZ + micro.angleZ * mw));
-        if (micro.bodyAngleX !== undefined) target.bodyAngleX = Math.max(-10, Math.min(10, target.bodyAngleX + micro.bodyAngleX * mw));
-        if (micro.bodyAngleZ !== undefined) target.bodyAngleZ = Math.max(-10, Math.min(10, target.bodyAngleZ + micro.bodyAngleZ * mw));
-        if (micro.eyeBallX !== undefined) target.eyeBallX = Math.max(-1, Math.min(1, target.eyeBallX + micro.eyeBallX * mw));
-        if (micro.eyeBallY !== undefined) target.eyeBallY = Math.max(-1, Math.min(1, target.eyeBallY + micro.eyeBallY * mw));
+        target.angleX = Math.max(-30, Math.min(30, target.angleX + micro.angleX * mw));
+        target.angleY = Math.max(-30, Math.min(30, target.angleY + micro.angleY * mw));
+        target.angleZ = Math.max(-30, Math.min(30, target.angleZ + micro.angleZ * mw));
+        target.bodyAngleX = Math.max(-10, Math.min(10, target.bodyAngleX + micro.bodyAngleX * mw));
+        target.bodyAngleZ = Math.max(-10, Math.min(10, target.bodyAngleZ + micro.bodyAngleZ * mw));
+        target.eyeBallX = Math.max(-1, Math.min(1, target.eyeBallX + micro.eyeBallX * mw));
+        target.eyeBallY = Math.max(-1, Math.min(1, target.eyeBallY + micro.eyeBallY * mw));
       }
 
       // 3) Procedural Motion Overrides (supports multi-selected simultaneous looping motions!)
@@ -407,11 +377,6 @@ export const Live2DStage = forwardRef<Live2DStageHandle, Live2DStageProps>(funct
             target.browY = Math.max(-1, Math.min(1, target.browY + lip.speakEnergy * 0.14));
           }
         }
-      }
-
-      // 5) Future Phase-2 External MoCap Frame Override (if fresh within 250ms)
-      if (externalMocapRef.current && now - externalMocapRef.current.receivedAt < 250) {
-        Object.assign(target, externalMocapRef.current.frame.params);
       }
 
       // Smooth exponential damping for silky Live2D feel (eyes lead briskly, head & body follow gracefully)
@@ -672,7 +637,7 @@ export const Live2DStage = forwardRef<Live2DStageHandle, Live2DStageProps>(funct
     }
     const ds = dragStateRef.current;
     if (ds.mode === 'look' && !ds.moved && !settings.editLandmarks) {
-      // Cute click-to-bounce ("ぴょん")
+      // Cute click-to-bounce
       triggerBounceImpulse(physicsRef.current, 1.0);
     }
     dragStateRef.current.mode = 'none';
