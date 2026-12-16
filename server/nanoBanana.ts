@@ -3,9 +3,7 @@ import type { AvatarLandmarks, PartRole, RigPart } from '../src/types/rig.js';
 
 const DEFAULT_GOOGLE_IMAGE_MODEL = 'gemini-nano-banana-3';
 const DEFAULT_GOOGLE_VISION_MODEL = 'gemini-3.8-flash';
-const DEFAULT_RELAY_BASE_URL = 'https://vibeshell.ai/v1';
 const DEFAULT_RELAY_IMAGE_MODEL = 'google/gemini-nano-banana-3';
-const DEFAULT_RELAY_LAYER_MODEL = 'google/nano-banana-3-layer-decomposition';
 const DEFAULT_RELAY_VISION_MODEL = 'deepseek/deepseek-v4.1-flash-1017';
 
 export type ApiProviderMode = 'relay' | 'google';
@@ -31,8 +29,18 @@ export interface ProviderEnv {
   VISION_MODEL?: string;
 }
 
-export const MISSING_API_KEY_MESSAGE =
-  'No API key configured. Open "API Setup" (top right) and enter a relay / OpenRouter key or a Google Gemini API key.';
+const MISSING_API_KEY_MESSAGE =
+  'No API key configured. Open "API Setup" (top right) and enter a Google Gemini API key, or a custom relay URL and key.';
+
+const MISSING_RELAY_URL_MESSAGE =
+  'The custom relay has no base URL. Open "API Setup" (top right) and enter one (for example https://openrouter.ai/api/v1), or switch to Google.';
+
+/** Returns the message to show the user when a request cannot be sent, or null when the config is usable. */
+export function getProviderConfigError(cfg: ProviderConfig): string | null {
+  if (!cfg.apiKey) return MISSING_API_KEY_MESSAGE;
+  if (cfg.provider === 'relay' && !cfg.baseUrl?.trim()) return MISSING_RELAY_URL_MESSAGE;
+  return null;
+}
 
 export function hasServerApiKey(env: ProviderEnv): boolean {
   return Boolean(
@@ -62,7 +70,7 @@ export function resolveProviderConfig(
   };
 
   const provider: ApiProviderMode =
-    pick('provider', 'x-api-provider', env.API_PROVIDER) === 'google' ? 'google' : 'relay';
+    pick('provider', 'x-api-provider', env.API_PROVIDER) === 'relay' ? 'relay' : 'google';
 
   return {
     provider,
@@ -132,17 +140,12 @@ export function resolveEffectiveModels(cfg: ProviderConfig): {
       visionModel: cfg.visionModel?.trim() || DEFAULT_GOOGLE_VISION_MODEL,
     };
   }
-  const baseUrl = (cfg.baseUrl?.trim() || DEFAULT_RELAY_BASE_URL).replace(/\/+$/, '');
-  const explicitLayer = cfg.layerModel?.trim();
-  const autoLayerModel =
-    explicitLayer ||
-    (baseUrl.includes('vibeshell.ai') ? DEFAULT_RELAY_LAYER_MODEL : null);
-
   return {
     protocol: 'relay',
-    baseUrl,
+    baseUrl: (cfg.baseUrl?.trim() || '').replace(/\/+$/, ''),
     imageModel: cfg.imageModel?.trim() || DEFAULT_RELAY_IMAGE_MODEL,
-    layerModel: autoLayerModel,
+    // Only relays that serve a dedicated layer-decomposition model set this.
+    layerModel: cfg.layerModel?.trim() || null,
     visionModel: cfg.visionModel?.trim() || DEFAULT_RELAY_VISION_MODEL,
   };
 }
@@ -170,7 +173,7 @@ function toDataUrl(base64: string, mimeType = 'image/png'): string {
 
 function normalizeRelayEndpoint(baseUrl: string, suffix: string): string {
   let clean = baseUrl.trim().replace(/\/+$/, '');
-  if (!clean) clean = DEFAULT_RELAY_BASE_URL;
+  if (!clean) throw new Error(MISSING_RELAY_URL_MESSAGE);
   // Strip any accidental endpoint path if user pasted a full URL
   clean = clean
     .replace(/\/chat\/completions$/, '')
@@ -563,7 +566,7 @@ async function fetchJsonWithTimeout(
 }
 
 /**
- * Call VibeShell / OpenRouter compatible `/v1/images/generations` endpoint
+ * Call an OpenAI / OpenRouter compatible `/v1/images/generations` endpoint
  * (exact schema: model, prompt, aspect_ratio, resolution, background, output_format).
  */
 async function invokeRelayImagesGenerations(
@@ -700,7 +703,7 @@ async function invokeRelayLayerDecomposition(
 }
 
 /**
- * Call VibeShell / OpenAI compatible `/v1/images/edits` (multipart/form-data) for image-to-image editing.
+ * Call an OpenAI compatible `/v1/images/edits` (multipart/form-data) for image-to-image editing.
  */
 async function invokeRelayImagesEdits(
   cfg: ProviderConfig,
@@ -870,14 +873,14 @@ export function formatUpstreamError(err: unknown, fallback = 'Request failed. Pl
 
 /**
  * Unified multimodal image generation / editing call supporting:
- * 1) `relay` (Default — VibeShell `https://vibeshell.ai/v1`, OpenRouter `https://openrouter.ai/api/v1`, or any OpenAI-compatible relay):
+ * 1) `google` (default, official Google Gemini API):
+ *    - Primary: `/v1beta/interactions` (`response_format.background: "transparent"`),
+ *    - Fallback: `generateContent` without unsupported `imageConfig.background`.
+ * 2) `relay` (OpenRouter `https://openrouter.ai/api/v1` or any other OpenAI-compatible endpoint):
  *    - Text-to-image: tries `/v1/images/generations` first (supporting `aspect_ratio`, `resolution`, `background: "transparent"`, `output_format: "png"`),
  *      with automatic fallback to `/v1/chat/completions`.
  *    - Image-to-image / Layer decomposition: tries `/v1/chat/completions` (`modalities: ["image", "text"]`),
  *      with automatic fallback to `/v1/images/edits`.
- * 2) `google` (Official Google Gemini API):
- *    - Primary: `/v1beta/interactions` (`response_format.background: "transparent"`),
- *    - Fallback: `generateContent` without unsupported `imageConfig.background`.
  */
 async function invokeImageModel(
   cfg: ProviderConfig,
@@ -989,7 +992,7 @@ async function invokeImageModel(
     }
   }
 
-  // RELAY (VibeShell / OpenRouter / compatible third-party relay)
+  // RELAY (OpenRouter or any other OpenAI-compatible endpoint)
   if (!args.inputImage) {
     const genRes = await invokeRelayImagesGenerations(cfg, resolved.baseUrl, resolved.imageModel, args);
     if (genRes.ok && genRes.images.length > 0) {
@@ -1010,7 +1013,7 @@ async function invokeImageModel(
       `Relay image generation failed: ${formatUpstreamError(genRes.error || chatRes.error || `HTTP ${genRes.status || chatRes.status}`)}`
     );
   } else {
-    // On VibeShell and OpenAI-compatible image relays, `/v1/images/edits` honors `background: "transparent"`
+    // On OpenAI-compatible image relays, `/v1/images/edits` honors `background: "transparent"`
     // and returns true 4-channel RGBA PNGs! For native multi-layer decomposition (`preferChat: true`),
     // OpenRouter, or `background: "auto"`, use `/chat/completions` first so the model returns all pixel-registered
     // RGBA layers in a single shared coordinate pass.
@@ -1926,7 +1929,7 @@ export async function decomposeCharacterPipeline(
   const total = allSpecs.length + 2;
   const layerModelId = resolved.protocol === 'relay' ? resolved.layerModel : null;
 
-  // Two-stage parallel native layer decomposition using `google/nano-banana-3-layer-decomposition`:
+  // Two-stage parallel native layer decomposition, for relays that serve a dedicated layer model:
   //  - Track A (Full Canvas): back_hair + [twin_tail_l, twin_tail_r] + body + front_hair (1 call)
   //  - Track B (1:1 Head ROI if small-head, else full canvas): head_base + eye_l + eye_r + eyebrows + mouth (1 call)
   //  - Track C (1:1 Head ROI if small-head, else full canvas): eye_closed + mouth_open via `gemini-nano-banana-3` (2 calls)

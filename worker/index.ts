@@ -1,6 +1,6 @@
 import {
   type ProviderEnv,
-  MISSING_API_KEY_MESSAGE,
+  getProviderConfigError,
   formatUpstreamError,
   hasServerApiKey,
   resolveEffectiveModels,
@@ -89,7 +89,8 @@ export default {
     if (url.pathname === '/api/test-connection' && request.method === 'POST') {
       const body = await readJsonBody(request);
       const cfg = resolveProviderConfig(getHeader, env, body);
-      if (!cfg.apiKey) return jsonResponse({ ok: false, error: MISSING_API_KEY_MESSAGE }, 400);
+      const configError = getProviderConfigError(cfg);
+      if (configError) return jsonResponse({ ok: false, error: configError }, 400);
 
       try {
         const result = await testProviderConnection(cfg);
@@ -113,7 +114,8 @@ export default {
     if (url.pathname === '/api/generate-character' && request.method === 'POST') {
       const body = await readJsonBody(request);
       const cfg = resolveProviderConfig(getHeader, env, body);
-      if (!cfg.apiKey) return jsonResponse({ error: MISSING_API_KEY_MESSAGE }, 401);
+      const configError = getProviderConfigError(cfg);
+      if (configError) return jsonResponse({ error: configError }, 401);
 
       const { prompt, aspectRatio, imageSize } = body;
       if (!prompt || typeof prompt !== 'string' || !prompt.trim()) {
@@ -145,7 +147,8 @@ export default {
     if (url.pathname === '/api/remove-background' && request.method === 'POST') {
       const body = await readJsonBody(request);
       const cfg = resolveProviderConfig(getHeader, env, body);
-      if (!cfg.apiKey) return jsonResponse({ error: MISSING_API_KEY_MESSAGE }, 401);
+      const configError = getProviderConfigError(cfg);
+      if (configError) return jsonResponse({ error: configError }, 401);
 
       const { imageUrl, imageSize } = body;
       if (!imageUrl || typeof imageUrl !== 'string') {
@@ -169,7 +172,8 @@ export default {
     if (url.pathname === '/api/detect-landmarks' && request.method === 'POST') {
       const body = await readJsonBody(request);
       const cfg = resolveProviderConfig(getHeader, env, body);
-      if (!cfg.apiKey) return jsonResponse({ error: MISSING_API_KEY_MESSAGE }, 401);
+      const configError = getProviderConfigError(cfg);
+      if (configError) return jsonResponse({ error: configError }, 401);
 
       const { imageUrl } = body;
       if (!imageUrl) {
@@ -189,7 +193,8 @@ export default {
     if (url.pathname === '/api/decompose' && request.method === 'POST') {
       const body = await readJsonBody(request);
       const cfg = resolveProviderConfig(getHeader, env, body);
-      if (!cfg.apiKey) return jsonResponse({ error: MISSING_API_KEY_MESSAGE }, 401);
+      const configError = getProviderConfigError(cfg);
+      if (configError) return jsonResponse({ error: configError }, 401);
 
       const {
         imageUrl,
@@ -296,7 +301,8 @@ export default {
     if (url.pathname === '/api/regenerate-part' && request.method === 'POST') {
       const body = await readJsonBody(request);
       const cfg = resolveProviderConfig(getHeader, env, body);
-      if (!cfg.apiKey) return jsonResponse({ error: MISSING_API_KEY_MESSAGE }, 401);
+      const configError = getProviderConfigError(cfg);
+      if (configError) return jsonResponse({ error: configError }, 401);
 
       const {
         sourceImageUrl,

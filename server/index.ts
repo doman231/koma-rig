@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   type ProviderConfig,
-  MISSING_API_KEY_MESSAGE,
+  getProviderConfigError,
   formatUpstreamError,
   hasServerApiKey,
   resolveEffectiveModels,
@@ -58,8 +58,9 @@ app.get('/api/health', (req, res) => {
 
 app.post('/api/test-connection', async (req, res) => {
   const cfg = providerConfigFor(req);
-  if (!cfg.apiKey) {
-    res.status(400).json({ ok: false, error: MISSING_API_KEY_MESSAGE });
+  const configError = getProviderConfigError(cfg);
+  if (configError) {
+    res.status(400).json({ ok: false, error: configError });
     return;
   }
 
@@ -77,8 +78,9 @@ app.post('/api/test-connection', async (req, res) => {
 
 app.post('/api/generate-character', async (req, res) => {
   const cfg = providerConfigFor(req);
-  if (!cfg.apiKey) {
-    res.status(401).json({ error: MISSING_API_KEY_MESSAGE });
+  const configError = getProviderConfigError(cfg);
+  if (configError) {
+    res.status(401).json({ error: configError });
     return;
   }
 
@@ -105,8 +107,9 @@ app.post('/api/generate-character', async (req, res) => {
 
 app.post('/api/remove-background', async (req, res) => {
   const cfg = providerConfigFor(req);
-  if (!cfg.apiKey) {
-    res.status(401).json({ error: MISSING_API_KEY_MESSAGE });
+  const configError = getProviderConfigError(cfg);
+  if (configError) {
+    res.status(401).json({ error: configError });
     return;
   }
 
@@ -127,8 +130,9 @@ app.post('/api/remove-background', async (req, res) => {
 
 app.post('/api/detect-landmarks', async (req, res) => {
   const cfg = providerConfigFor(req);
-  if (!cfg.apiKey) {
-    res.status(401).json({ error: MISSING_API_KEY_MESSAGE });
+  const configError = getProviderConfigError(cfg);
+  if (configError) {
+    res.status(401).json({ error: configError });
     return;
   }
 
@@ -149,8 +153,9 @@ app.post('/api/detect-landmarks', async (req, res) => {
 
 app.post('/api/decompose', async (req, res) => {
   const cfg = providerConfigFor(req);
-  if (!cfg.apiKey) {
-    res.status(401).json({ error: MISSING_API_KEY_MESSAGE });
+  const configError = getProviderConfigError(cfg);
+  if (configError) {
+    res.status(401).json({ error: configError });
     return;
   }
 
@@ -241,8 +246,9 @@ app.post('/api/decompose', async (req, res) => {
 
 app.post('/api/regenerate-part', async (req, res) => {
   const cfg = providerConfigFor(req);
-  if (!cfg.apiKey) {
-    res.status(401).json({ error: MISSING_API_KEY_MESSAGE });
+  const configError = getProviderConfigError(cfg);
+  if (configError) {
+    res.status(401).json({ error: configError });
     return;
   }
 

@@ -202,7 +202,7 @@ export default function App() {
   const [exportingRecordId, setExportingRecordId] = useState<string | null>(null);
   const [hasServerKey, setHasServerKey] = useState(false);
   const [hasApiKey, setHasApiKey] = useState(false);
-  const [activeProvider, setActiveProvider] = useState<ApiProviderMode>('relay');
+  const [activeProvider, setActiveProvider] = useState<ApiProviderMode>('google');
   const [isExporting, setIsExporting] = useState(false);
   const [isExportingAll, setIsExportingAll] = useState(false);
   const [isImporting, setIsImporting] = useState(false);

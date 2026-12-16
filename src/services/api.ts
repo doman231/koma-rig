@@ -33,40 +33,37 @@ export interface StoredApiProfiles {
 
 const PROFILES_STORAGE = 'nano_live2d_api_profiles_v4';
 
-export const PROVIDER_DEFAULTS: Record<
-  ApiProviderMode,
-  { baseUrl: string; layerModel: string; imageModel: string; visionModel: string; keyUrl: string }
-> = {
-  relay: {
-    baseUrl: 'https://vibeshell.ai/v1',
-    layerModel: 'google/nano-banana-3-layer-decomposition',
-    imageModel: 'google/gemini-nano-banana-3',
-    visionModel: 'deepseek/deepseek-v4.1-flash-1017',
-    keyUrl: 'https://vibeshell.ai/relay/',
-  },
+/** Where a Google Gemini API key is created and its usage and billing are managed. */
+export const GOOGLE_KEY_URL = 'https://aistudio.google.com/apikey';
+
+const GOOGLE_BASE_URL = 'https://generativelanguage.googleapis.com';
+
+const MODEL_DEFAULTS: Record<ApiProviderMode, { imageModel: string; visionModel: string }> = {
   google: {
-    baseUrl: 'https://generativelanguage.googleapis.com',
-    layerModel: '',
     imageModel: 'gemini-nano-banana-3',
     visionModel: 'gemini-3.8-flash',
-    keyUrl: 'https://aistudio.google.com/apikey',
+  },
+  // The custom relay has no default endpoint: the user supplies the base URL.
+  relay: {
+    imageModel: 'google/gemini-nano-banana-3',
+    visionModel: 'deepseek/deepseek-v4.1-flash-1017',
   },
 };
 
 export function getDefaultProfiles(): StoredApiProfiles {
   return {
-    activeProvider: 'relay',
+    activeProvider: 'google',
     relay: {
       apiKey: '',
-      baseUrl: PROVIDER_DEFAULTS.relay.baseUrl,
-      layerModel: PROVIDER_DEFAULTS.relay.layerModel,
-      imageModel: PROVIDER_DEFAULTS.relay.imageModel,
-      visionModel: PROVIDER_DEFAULTS.relay.visionModel,
+      baseUrl: '',
+      layerModel: '',
+      imageModel: MODEL_DEFAULTS.relay.imageModel,
+      visionModel: MODEL_DEFAULTS.relay.visionModel,
     },
     google: {
       apiKey: '',
-      imageModel: PROVIDER_DEFAULTS.google.imageModel,
-      visionModel: PROVIDER_DEFAULTS.google.visionModel,
+      imageModel: MODEL_DEFAULTS.google.imageModel,
+      visionModel: MODEL_DEFAULTS.google.visionModel,
     },
   };
 }
@@ -77,22 +74,12 @@ export function getStoredApiProfiles(): StoredApiProfiles {
     const raw = localStorage.getItem(PROFILES_STORAGE);
     if (raw) {
       const parsed = JSON.parse(raw);
-      const relayBaseUrl =
-        typeof parsed?.relay?.baseUrl === 'string' && parsed.relay.baseUrl.trim()
-          ? parsed.relay.baseUrl
-          : defaults.relay.baseUrl;
-      const relayLayerModel =
-        typeof parsed?.relay?.layerModel === 'string'
-          ? parsed.relay.layerModel
-          : relayBaseUrl.includes('vibeshell.ai')
-          ? defaults.relay.layerModel
-          : '';
       return {
-        activeProvider: parsed?.activeProvider === 'google' ? 'google' : 'relay',
+        activeProvider: parsed?.activeProvider === 'relay' ? 'relay' : 'google',
         relay: {
           apiKey: typeof parsed?.relay?.apiKey === 'string' ? parsed.relay.apiKey : '',
-          baseUrl: relayBaseUrl,
-          layerModel: relayLayerModel,
+          baseUrl: typeof parsed?.relay?.baseUrl === 'string' ? parsed.relay.baseUrl : '',
+          layerModel: typeof parsed?.relay?.layerModel === 'string' ? parsed.relay.layerModel : '',
           imageModel:
             typeof parsed?.relay?.imageModel === 'string' && parsed.relay.imageModel.trim()
               ? parsed.relay.imageModel
@@ -125,10 +112,10 @@ export function setStoredApiProfiles(profiles: StoredApiProfiles): void {
   try {
     const defaults = getDefaultProfiles();
     const cleaned: StoredApiProfiles = {
-      activeProvider: profiles.activeProvider === 'google' ? 'google' : 'relay',
+      activeProvider: profiles.activeProvider === 'relay' ? 'relay' : 'google',
       relay: {
         apiKey: profiles.relay.apiKey.trim(),
-        baseUrl: profiles.relay.baseUrl.trim() || defaults.relay.baseUrl,
+        baseUrl: profiles.relay.baseUrl.trim(),
         layerModel: (profiles.relay.layerModel ?? '').trim(),
         imageModel: profiles.relay.imageModel.trim() || defaults.relay.imageModel,
         visionModel: profiles.relay.visionModel.trim() || defaults.relay.visionModel,
@@ -151,7 +138,7 @@ export function getActiveApiConfig(profiles?: StoredApiProfiles): ApiConnectionC
     return {
       provider: 'google',
       apiKey: p.google.apiKey,
-      baseUrl: PROVIDER_DEFAULTS.google.baseUrl,
+      baseUrl: GOOGLE_BASE_URL,
       layerModel: '',
       imageModel: p.google.imageModel,
       visionModel: p.google.visionModel,

@@ -109,28 +109,28 @@ cp .env.example .env
 Edit `.env` as needed:
 
 ```env
-# Provider: relay (VibeShell or any OpenAI-compatible relay) or google (official Gemini API)
-API_PROVIDER=relay
+# Provider: google (official Gemini API, default) or relay (any OpenAI-compatible endpoint)
+API_PROVIDER=google
 
-# Option 1: VibeShell (default) or another OpenAI-compatible relay
-API_BASE_URL=https://vibeshell.ai/v1
-RELAY_API_KEY=your_relay_api_key
-
-# Option 2: official Google Gemini API (https://aistudio.google.com/apikey)
+# Option 1 (default): official Google Gemini API (https://aistudio.google.com/apikey)
 GEMINI_API_KEY=your_gemini_api_key
+
+# Option 2: a custom OpenAI-compatible relay such as OpenRouter. The base URL is required.
+API_BASE_URL=
+RELAY_API_KEY=
 
 # Optional: custom image and vision model IDs
 IMAGE_MODEL=
-# If the vision model (landmark detection) fails, the server falls back to
-# deepseek/deepseek-v4.1-flash-1017, so an unsupported model ID does not abort a decomposition.
+# If the vision model (landmark detection) fails, the server retries with the provider's
+# default vision model, so an unsupported model ID does not abort a decomposition.
 VISION_MODEL=
-# Relay only: multi-layer decomposition model (auto-set on VibeShell)
+# Relay only: dedicated multi-layer decomposition model. Leave empty unless your relay serves one.
 LAYER_MODEL=
 
 # API server port. The Vite dev proxy forwards /api to 3001.
 PORT=3001
 
-# Upstream concurrency guard: relays cap simultaneous image jobs and answer 429 above the cap.
+# Upstream concurrency guard: providers cap simultaneous image jobs and answer 429 above the cap.
 # Max simultaneous upstream image requests (hard ceiling 2; can only be lowered)
 UPSTREAM_MAX_CONCURRENCY=2
 # Max retries on 429 / 5xx / network errors
@@ -156,7 +156,7 @@ npm start
 
 In production, Express serves the static `dist/` build and the `/api/*` routes from one process (set the port with `--port 9000` or the `PORT` variable).
 
-> A decomposition sends several image jobs to the relay at once. Upstreams usually cap concurrency (429 / `concurrency limit` above the cap), so the server holds **at most 2 requests in flight** (`UPSTREAM_MAX_CONCURRENCY`, hard ceiling 2) and retries 429 / 5xx / network errors with exponential backoff. A failed layer is skipped; it does not abort the whole decomposition.
+> A decomposition sends several image jobs to the provider at once. Upstreams usually cap concurrency (429 / `concurrency limit` above the cap), so the server holds **at most 2 requests in flight** (`UPSTREAM_MAX_CONCURRENCY`, hard ceiling 2) and retries 429 / 5xx / network errors with exponential backoff. A failed layer is skipped; it does not abort the whole decomposition.
 
 ### 5. Deploy to Cloudflare Workers
 
@@ -175,8 +175,6 @@ npx wrangler login
 npm run deploy:cf
 
 # Optional: set a server-side default key
-npx wrangler secret put RELAY_API_KEY
-# or
 npx wrangler secret put GEMINI_API_KEY
 ```
 

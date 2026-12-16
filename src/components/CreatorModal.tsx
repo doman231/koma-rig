@@ -23,10 +23,11 @@ import type { AvatarLandmarks, AvatarModel, RectNorm, RigPart, UploadDraftRecord
 import { CHARACTER_PROMPT_PRESETS, generateRandomCharacterPrompt } from '../engine/presets';
 import { BUILTIN_PRESET_MODELS } from '../engine/defaultPreset';
 import {
-  PROVIDER_DEFAULTS,
+  GOOGLE_KEY_URL,
   decomposeCharacterStreamApi,
   detectLandmarksApi,
   generateCharacterApi,
+  getActiveApiConfig,
   regeneratePartApi,
   removeBackgroundApi,
 } from '../services/api';
@@ -44,9 +45,7 @@ function isQuotaOrBillingError(errOrMsg: unknown): boolean {
       : errOrMsg instanceof Error
       ? errOrMsg.message
       : String(errOrMsg || '');
-  // The \u escapes are the relay's Chinese billing terms (balance, quota, arrears,
-  // top-up, insufficient points): its raw errors are passed through untranslated.
-  return /\b402\b|insufficient|quota|credit|balance|payment\s*required|billing|exceeded|out\s*of\s*funds|\u4f59\u989d|\u989d\u5ea6|\u6b20\u8d39|\u5145\u503c|\u79ef\u5206\u4e0d\u8db3|\u914d\u989d/i.test(
+  return /\b402\b|insufficient|quota|credit|balance|payment\s*required|billing|exceeded|out\s*of\s*funds/i.test(
     msg
   );
 }
@@ -626,7 +625,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
         landmarks: finalLandmarks,
         createdWith: 'nano-banana-3',
         createdAt: Date.now(),
-        modelNote: `Decomposed by Nano Banana 3 (native multi-layer${headRoiCrop ? ' · head close-up alignment' : ''})`,
+        modelNote: `Decomposed by Nano Banana 3${headRoiCrop ? ' (head close-up alignment)' : ''}`,
       };
       setStreamedParts(verifiedParts);
       setCompletedModel(newModel);
@@ -682,7 +681,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
               <h2 className="text-[13.5px] sm:text-[15px] font-bold text-[#1A1917] flex items-center gap-2 flex-wrap leading-snug">
                 <span className="truncate">{t('creator.title')}</span>
                 <span className="hidden sm:inline-block rounded bg-[#254EDB]/10 border border-[#254EDB]/20 px-2 py-0.5 text-[10px] font-mono-num font-semibold text-[#254EDB]">
-                  nano-banana-3-layer-decomposition
+                  nano-banana-3
                 </span>
               </h2>
               <p className="hidden sm:block text-xs text-[#6D675F] mt-0.5">
@@ -1058,9 +1057,9 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
 
                 {(isQuotaError || hasResumableCheckpoint) && !isDecomposing && (
                   <div className="flex flex-wrap items-center gap-2 pl-6">
-                    {isQuotaError && (
+                    {isQuotaError && getActiveApiConfig().provider === 'google' && (
                       <a
-                        href={PROVIDER_DEFAULTS.relay.keyUrl}
+                        href={GOOGLE_KEY_URL}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1.5 rounded-lg bg-[#E85D2A] hover:bg-[#C2471B] px-3 py-1.5 text-[11.5px] font-semibold text-white shadow-xs transition"
