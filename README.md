@@ -158,27 +158,9 @@ In production, Express serves the static `dist/` build and the `/api/*` routes f
 
 > A decomposition sends several image jobs to the provider at once. Upstreams usually cap concurrency (429 / `concurrency limit` above the cap), so the server holds **at most 2 requests in flight** (`UPSTREAM_MAX_CONCURRENCY`, hard ceiling 2) and retries 429 / 5xx / network errors with exponential backoff. A failed layer is skipped; it does not abort the whole decomposition.
 
-### 5. Deploy to Cloudflare Workers
+### 5. Continuous integration
 
-The repo includes a **Cloudflare Workers + Static Assets** adapter ([`worker/index.ts`](./worker/index.ts) + [`wrangler.jsonc`](./wrangler.jsonc)):
-
-* Static assets and the preset models are served from Cloudflare's edge and do not consume Worker invocations.
-* The `/api/*` routes (including the SSE stream from `/api/decompose`) run on Workers and reuse the core logic in `server/nanoBanana.ts`.
-* The default is **bring your own key**: users enter their own key in API Setup, so no shared key needs to live on the server.
-* `wrangler.jsonc` has no custom domain, so it deploys to your `*.workers.dev` address. Add a `routes` entry to use your own domain.
-
-```bash
-# Log in to Cloudflare (or set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID)
-npx wrangler login
-
-# Build the frontend and deploy
-npm run deploy:cf
-
-# Optional: set a server-side default key
-npx wrangler secret put GEMINI_API_KEY
-```
-
-The GitHub Actions workflow in `.github/workflows/deploy-cf.yml` typechecks and builds on every push to `main`, and deploys only when the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets are set.
+`.github/workflows/ci.yml` runs `npm run typecheck` and `npm run build` on every push to `main` and on every pull request. It does not deploy anything.
 
 ---
 
@@ -213,11 +195,8 @@ koma-rig/
 ├── public/presets/cyber/      # Built-in "Cyber Silver-Haired Girl" 10-layer demo assets
 ├── public/presets/rose/       # Built-in "Rose Gothic Girl" 12-layer demo assets
 ├── server/
-│   ├── index.ts               # Node.js Express API server (local dev and self-hosting)
+│   ├── index.ts               # Express API server; in production it also serves dist/
 │   └── nanoBanana.ts          # Gemini SDK + OpenAI-compatible relay adapter and decomposition pipeline
-├── worker/
-│   └── index.ts               # Cloudflare Workers API entry (with SSE streaming)
-├── wrangler.jsonc             # Cloudflare Workers + Static Assets config
 ├── src/
 │   ├── components/
 │   │   ├── Live2DStage.tsx    # Interactive WebGL rig stage and landmark pin calibration
