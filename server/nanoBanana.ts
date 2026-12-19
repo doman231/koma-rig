@@ -17,7 +17,7 @@ export interface ProviderConfig {
   visionModel?: string;
 }
 
-/** Server-side settings read by both backends (Express `process.env` and Worker bindings). */
+/** Server-side settings read from `process.env`. */
 export interface ProviderEnv {
   API_PROVIDER?: string;
   API_BASE_URL?: string;
