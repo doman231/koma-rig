@@ -1,9 +1,8 @@
 # Dependencies
 node_modules/
 
-# Production build & Wrangler cache
+# Production build
 dist/
-.wrangler/
 
 # Environment variables & secrets
 .env
